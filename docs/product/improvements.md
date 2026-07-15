@@ -18,10 +18,9 @@ não são defeitos ocultos do deploy atual.
 
 1. Alertas de vencimento de documentos e painel de pendências por terceirizado, empresa e função.
 2. Termo de recebimento com assinatura/QR Code e trilha de confirmação pelo próprio recebedor.
-3. Relatórios e exportações por período, pessoa, material, empresa e situação de conformidade.
-4. Administração de usuários e consulta de auditoria pela interface, com segregação de funções.
-5. Busca, filtros e paginação server-side para o crescimento do catálogo e do histórico.
-6. Fluxo controlado para revisar e complementar as 33 fotos ausentes, preservando autoria e
+3. Exportações consolidadas por período, pessoa, material, empresa e situação de conformidade; o relatório individual imprimível já está disponível.
+4. Paginação server-side para o crescimento do catálogo e do histórico; busca e filtros operacionais já estão disponíveis.
+5. Fluxo controlado para revisar e complementar as 33 fotos ausentes, preservando autoria e
    proveniência da imagem adicionada.
 
 ## Evolução posterior

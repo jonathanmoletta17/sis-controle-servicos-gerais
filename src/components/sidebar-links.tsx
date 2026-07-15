@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { UserRole } from "@prisma/client";
 import {
   ClipboardCheck,
   FileWarning,
@@ -9,6 +10,9 @@ import {
   Package,
   Truck,
   Users,
+  KeyRound,
+  ScrollText,
+  UserCog,
 } from "lucide-react";
 
 const links = [
@@ -20,7 +24,7 @@ const links = [
   ["/pendencias", "Pendências", FileWarning],
 ] as const;
 
-export function SidebarLinks() {
+export function SidebarLinks({ role }: { role: UserRole }) {
   const pathname = usePathname();
   return (
     <nav className="sidebar-links" aria-label="Navegação principal">
@@ -34,6 +38,13 @@ export function SidebarLinks() {
           </Link>
         );
       })}
+      <div className="sidebar-section-label">Conta</div>
+      <Link href="/minha-conta" className={pathname.startsWith("/minha-conta") ? "active" : ""}><KeyRound className="size-4" /><span>Minha conta</span></Link>
+      {role === "ADMIN" && <>
+        <div className="sidebar-section-label">Administração</div>
+        <Link href="/administracao/usuarios" className={pathname.startsWith("/administracao/usuarios") ? "active" : ""}><UserCog className="size-4" /><span>Usuários</span></Link>
+        <Link href="/administracao/auditoria" className={pathname.startsWith("/administracao/auditoria") ? "active" : ""}><ScrollText className="size-4" /><span>Auditoria</span></Link>
+      </>}
     </nav>
   );
 }

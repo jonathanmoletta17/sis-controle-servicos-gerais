@@ -37,6 +37,7 @@ futuro houver automação fora da Vercel, como administração direta pela API/C
 5. Publicar com health check em `/api/health`, logs e rotina de backup.
 6. Somente então resolver decisões, ativar obrigações e gerar competências.
 
-Estado em 15/07/2026: Vercel, Blob privado e Neon estão provisionados; migrations, seed,
-importação, deploy e smoke autenticado foram concluídos. URL canônica:
+Estado em 15/07/2026: Vercel, Blob privado e Neon estão provisionados; três migrations, seed,
+importação, deploy e smoke autenticado foram concluídos. A terceira migration adiciona o
+cancelamento auditável de entregas (`voidedAt` e `voidReason`). URL canônica:
 `https://sis-controle-servicos-gerais.vercel.app`.

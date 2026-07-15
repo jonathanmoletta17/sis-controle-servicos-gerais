@@ -1,4 +1,7 @@
 import { notFound } from "next/navigation";
+import Link from "next/link";
+import { ProductPreviewButton } from "@/components/product-preview";
+import { WorkerManagementPanel } from "@/components/worker-management-panel";
 import {
   allocateProduct,
   reviewWorkerDocument,
@@ -17,19 +20,44 @@ export default async function WorkerPage({
     where: { id },
     include: {
       contract: true,
+      company: true,
       roleProfile: true,
       documents: {
         include: { requirement: true, file: true },
         orderBy: { title: "asc" },
       },
       allocations: {
+        where: { voidedAt: null },
         include: { product: true, proofFile: true },
         orderBy: { allocatedAt: "desc" },
       },
     },
   });
   if (!worker) notFound();
-  const products = await db.product.findMany({ where: { active: true }, orderBy: { name: "asc" } });
+  const [products, companies, roles, productRequirements, audits] = await Promise.all([
+    db.product.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
+    db.company.findMany({ where: { active: true }, orderBy: { legalName: "asc" } }),
+    db.roleProfile.findMany({
+      where: { active: true, OR: [{ contractId: worker.contractId }, { contractId: null }] },
+      orderBy: { name: "asc" },
+    }),
+    worker.roleProfileId ? db.roleRequirement.findMany({
+      where: { roleProfileId: worker.roleProfileId, kind: "PRODUCT", productId: { not: null } },
+      include: { product: true },
+      orderBy: { title: "asc" },
+    }) : Promise.resolve([]),
+    db.auditLog.findMany({
+      where: { entityType: "Worker", entityId: worker.id },
+      include: { actor: { select: { name: true } } },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    }),
+  ]);
+  const currentDocuments = worker.documents.filter(
+    (document) => !document.requirement || document.requirement.roleProfileId === worker.roleProfileId,
+  );
+  const deliveredProducts = new Set(worker.allocations.map((allocation) => allocation.productId));
+  const validDocuments = currentDocuments.filter((document) => document.state === "VALID").length;
   return (
     <>
       <header className="page-header">
@@ -41,10 +69,22 @@ export default async function WorkerPage({
             {worker.contract.number}
           </p>
         </div>
-        <span className="badge green">
-          {worker.active ? "Ativo" : "Inativo"}
-        </span>
+        <div className="actions"><Link className="button-secondary" href="/terceirizados">← Voltar</Link><Link className="button-secondary" href={`/relatorio/${worker.id}`} target="_blank">Gerar relatório</Link><span className={`badge ${worker.active ? "green" : "red"}`}>{worker.active ? "Ativo" : "Desligado"}</span></div>
       </header>
+      {!worker.active && <div className="notice error mb-8"><strong>Terceirizado desligado{worker.endsAt ? ` em ${worker.endsAt.toLocaleDateString("pt-BR")}` : ""}.</strong><br />Novas entregas ficam bloqueadas; todo o histórico permanece disponível.</div>}
+      <section className="grid-cards mb-8">
+        <article className="card"><div className="metric-label">CPF protegido</div><div className="profile-value">Final {worker.cpfLast4 ?? "—"}</div><div className="metric-foot">Número completo não é exibido</div></article>
+        <article className="card"><div className="metric-label">Admissão</div><div className="profile-value">{worker.startsAt?.toLocaleDateString("pt-BR") ?? "—"}</div><div className="metric-foot">{worker.company?.tradeName ?? worker.company?.legalName ?? "Sem empresa"}</div></article>
+        <article className="card"><div className="metric-label">Documentos válidos</div><div className="profile-value">{validDocuments}/{currentDocuments.length}</div><div className="metric-foot">Checklist da função atual</div></article>
+        <article className="card"><div className="metric-label">Entregas registradas</div><div className="profile-value">{worker.allocations.length}</div><div className="metric-foot">Histórico individual preservado</div></article>
+      </section>
+      <article className="card mb-8">
+        <div className="section-title"><h2>Checklist de materiais da função</h2><span className="badge green">{productRequirements.filter((requirement) => requirement.productId && deliveredProducts.has(requirement.productId)).length}/{productRequirements.length} entregues</span></div>
+        {productRequirements.length ? <div className="data-table-wrap"><table><thead><tr><th>Material</th><th>Quantidade prevista</th><th>Situação</th></tr></thead><tbody>{productRequirements.map((requirement) => {
+          const delivered = !!requirement.productId && deliveredProducts.has(requirement.productId);
+          return <tr key={requirement.id}><td>{requirement.product ? <ProductPreviewButton product={{ id: requirement.product.id, name: requirement.product.name, classLabel: classLabel(requirement.product.class), unitCode: requirement.product.unitCode, specification: requirement.product.specification, packaging: requirement.product.packaging, publicImageUrl: requirement.product.publicImageUrl, sourceSheet: requirement.product.sourceSheet, sourceRow: requirement.product.sourceRow }}>{requirement.title}</ProductPreviewButton> : requirement.title}</td><td>{requirement.quantity?.toString() ?? "—"} {requirement.unitCode ?? ""}</td><td><span className={`badge ${delivered ? "green" : "amber"}`}>{delivered ? "Entregue" : "Pendente"}</span></td></tr>;
+        })}</tbody></table></div> : <div className="empty">A função atual não possui materiais vinculados na fonte.</div>}
+      </article>
       <section className="section-grid">
         <article>
           <div className="section-title">
@@ -61,7 +101,7 @@ export default async function WorkerPage({
                 </tr>
               </thead>
               <tbody>
-                {worker.documents.map((doc) => (
+                {currentDocuments.map((doc) => (
                   <tr key={doc.id}>
                     <td>
                       <strong>{doc.title}</strong>
@@ -140,7 +180,7 @@ export default async function WorkerPage({
         </article>
         <article className="card">
           <div className="section-title"><h2>Registrar entrega</h2></div>
-          {products.length ? (
+          {worker.active && products.length ? (
             <form action={allocateProduct} className="form-grid">
               <input type="hidden" name="workerId" value={worker.id} />
               <input type="hidden" name="returnTo" value="worker" />
@@ -180,13 +220,13 @@ export default async function WorkerPage({
             </form>
           ) : (
             <div className="notice">
-              Nenhum material ativo no catálogo.
+              {worker.active ? "Nenhum material ativo no catálogo." : "Reative o terceirizado para registrar uma nova entrega."}
             </div>
           )}
           <div className="decision-list mt-4">
             {worker.allocations.map((a) => (
               <div className="notice success" key={a.id}>
-                <strong>{a.product.name}</strong> · {a.quantity.toString()}{" "}
+                <ProductPreviewButton product={{ id: a.product.id, name: a.product.name, classLabel: classLabel(a.product.class), unitCode: a.product.unitCode, specification: a.product.specification, packaging: a.product.packaging, publicImageUrl: a.product.publicImageUrl, sourceSheet: a.product.sourceSheet, sourceRow: a.product.sourceRow }}>{a.product.name}</ProductPreviewButton> · {a.quantity.toString()}{" "}
                 {a.unitCode}
                 <br />
                 <span className="muted text-xs">
@@ -198,6 +238,20 @@ export default async function WorkerPage({
           </div>
         </article>
       </section>
+      <section className="mt-4">
+        <div className="section-title"><h2>Gestão do cadastro</h2></div>
+        <WorkerManagementPanel
+          worker={{ id: worker.id, name: worker.name, active: worker.active, companyId: worker.companyId, roleProfileId: worker.roleProfileId, startsAt: worker.startsAt?.toISOString() ?? null, notes: worker.notes }}
+          companies={companies.map((company) => ({ id: company.id, label: company.tradeName ?? company.legalName }))}
+          roles={roles.map((role) => ({ id: role.id, label: role.name }))}
+        />
+      </section>
+      <article className="card mt-4">
+        <div className="section-title"><h2>Histórico auditável</h2><span className="badge">{audits.length} eventos</span></div>
+        {audits.length ? <div className="timeline">{audits.map((audit) => <div className="timeline-item" key={audit.id}><span className={`badge ${audit.action === "DEACTIVATE" ? "red" : audit.action === "REACTIVATE" ? "green" : ""}`}>{audit.action}</span><div><strong>{audit.reason ?? "Registro do sistema"}</strong><br /><span className="muted text-xs">{audit.createdAt.toLocaleString("pt-BR")} · {audit.actor?.name ?? "sistema"}</span></div></div>)}</div> : <div className="empty">Nenhum evento de auditoria.</div>}
+      </article>
     </>
   );
 }
+
+function classLabel(value: string) { return ({ CONSUMABLE: "Consumo", UTENSIL: "Utensílio", MACHINE: "Máquina", EQUIPMENT: "Equipamento", PPE: "EPI", UNIFORM: "Uniforme" } as Record<string, string>)[value] ?? value; }

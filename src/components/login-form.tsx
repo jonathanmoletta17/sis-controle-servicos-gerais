@@ -53,6 +53,9 @@ export function LoginForm() {
           {error}
         </p>
       )}
+      {params.get("revoked") === "1" && !error && (
+        <p className="notice">Seu acesso foi encerrado ou alterado. Entre novamente com uma conta ativa.</p>
+      )}
       <button className="button-primary w-full" disabled={pending}>
         {pending ? (
           <LoaderCircle className="size-4 animate-spin" />

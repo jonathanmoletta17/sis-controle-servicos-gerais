@@ -553,6 +553,8 @@ model IndividualAllocation {
   notes              String?
   receiptConfirmedAt DateTime?
   proofFileId        String?
+  voidedAt           DateTime?
+  voidReason         String?
   createdAt          DateTime  @default(now())
 
   worker      Worker          @relation(fields: [workerId], references: [id], onDelete: Cascade)
@@ -563,6 +565,7 @@ model IndividualAllocation {
 
   @@index([workerId, allocatedAt])
   @@index([proofFileId])
+  @@index([voidedAt])
 }
 
 model FileObject {

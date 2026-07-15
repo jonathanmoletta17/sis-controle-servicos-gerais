@@ -14,80 +14,306 @@ import {
   storePrivateFile,
 } from "@/shared/infrastructure/file-storage";
 
-export async function createWorker(formData: FormData) {
+export type WorkerFormState = { error: string | null };
+export type WorkerMutationState = { error: string | null };
+
+export async function createWorker(
+  _previousState: WorkerFormState,
+  formData: FormData,
+): Promise<WorkerFormState> {
   const session = await requireRole(["ADMIN", "FISCAL", "OPERATOR"]);
-  const input = z
-    .object({
+  let workerId: string;
+  try {
+    const input = z
+      .object({
+        name: z.string().trim().min(3).max(180),
+        cpf: z.string().trim().min(11).max(18),
+        contractId: z.string().cuid(),
+        companyId: z.string().cuid(),
+        roleProfileId: z.string().cuid(),
+        startsAt: z.string().date(),
+        notes: z.string().trim().max(1000).optional(),
+      })
+      .parse({
+        name: formData.get("name"),
+        cpf: formData.get("cpf"),
+        contractId: formData.get("contractId"),
+        companyId: formData.get("companyId"),
+        roleProfileId: formData.get("roleProfileId"),
+        startsAt: formData.get("startsAt"),
+        notes: formData.get("notes") || undefined,
+      });
+    const [role, contract, company] = await Promise.all([
+      db.roleProfile.findFirst({
+        where: {
+          id: input.roleProfileId,
+          active: true,
+          OR: [{ contractId: input.contractId }, { contractId: null }],
+        },
+        include: {
+          requirements: { where: { kind: { in: ["DOCUMENT", "TRAINING"] } } },
+        },
+      }),
+      db.contract.findUnique({ where: { id: input.contractId } }),
+      db.company.findFirst({ where: { id: input.companyId, active: true } }),
+    ]);
+    if (!contract) throw new Error("Contrato não encontrado.");
+    if (!company) throw new Error("Empresa não encontrada ou inativa.");
+    if (contract.companyId && contract.companyId !== company.id) {
+      throw new Error("A empresa selecionada não pertence ao contrato.");
+    }
+    if (!role) throw new Error("A função selecionada não pertence ao contrato.");
+    const cpf = protectCpf(input.cpf);
+    const worker = await db.$transaction(async (tx) => {
+      const created = await tx.worker.create({
+        data: {
+          name: input.name,
+          cpfEncrypted: cpf.encrypted,
+          cpfHash: cpf.hash,
+          cpfLast4: cpf.last4,
+          contractId: input.contractId,
+          companyId: company.id,
+          roleProfileId: role.id,
+          startsAt: new Date(`${input.startsAt}T12:00:00Z`),
+          notes: input.notes,
+          documents: {
+            create: role.requirements.map((req) => ({
+              requirementId: req.id,
+              title: req.title,
+              state: "MISSING",
+            })),
+          },
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: session.user.id,
+          action: "CREATE",
+          entityType: "Worker",
+          entityId: created.id,
+          after: {
+            name: created.name,
+            cpfLast4: created.cpfLast4,
+            companyId: company.id,
+            role: role.code,
+            documents: role.requirements.length,
+          },
+        },
+      });
+      return created;
+    });
+    workerId = worker.id;
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      return { error: "Já existe um terceirizado cadastrado com este CPF." };
+    }
+    if (error instanceof z.ZodError) {
+      return { error: "Revise os campos obrigatórios e tente novamente." };
+    }
+    return {
+      error:
+        error instanceof Error
+          ? error.message
+          : "Não foi possível cadastrar o terceirizado.",
+    };
+  }
+  revalidatePath("/colaboradores");
+  revalidatePath("/terceirizados");
+  revalidatePath("/conformidade");
+  redirect(`/terceirizados/${workerId}`);
+}
+
+export async function updateWorker(
+  _previousState: WorkerMutationState,
+  formData: FormData,
+): Promise<WorkerMutationState> {
+  const session = await requireRole(["ADMIN", "FISCAL"]);
+  let workerId = "";
+  try {
+    const input = z.object({
+      id: z.string().cuid(),
       name: z.string().trim().min(3).max(180),
-      cpf: z.string().trim().min(11).max(18),
-      contractId: z.string().cuid(),
       companyId: z.string().cuid(),
       roleProfileId: z.string().cuid(),
       startsAt: z.string().date(),
       notes: z.string().trim().max(1000).optional(),
-    })
-    .parse({
+      reason: z.string().trim().min(3).max(500),
+    }).parse({
+      id: formData.get("id"),
       name: formData.get("name"),
-      cpf: formData.get("cpf"),
-      contractId: formData.get("contractId"),
       companyId: formData.get("companyId"),
       roleProfileId: formData.get("roleProfileId"),
       startsAt: formData.get("startsAt"),
       notes: formData.get("notes") || undefined,
+      reason: formData.get("reason"),
     });
-  const role = await db.roleProfile.findFirstOrThrow({
-    where: {
-      id: input.roleProfileId,
-      OR: [{ contractId: input.contractId }, { contractId: null }],
-    },
-    include: {
-      requirements: { where: { kind: { in: ["DOCUMENT", "TRAINING"] } } },
-    },
-  });
-  const cpf = protectCpf(input.cpf);
-  const company = await db.company.findUniqueOrThrow({ where: { id: input.companyId } });
-  const worker = await db.$transaction(async (tx) => {
-    const created = await tx.worker.create({
-      data: {
-        name: input.name,
-        cpfEncrypted: cpf.encrypted,
-        cpfHash: cpf.hash,
-        cpfLast4: cpf.last4,
-        contractId: input.contractId,
-        companyId: company.id,
-        roleProfileId: role.id,
-        startsAt: new Date(`${input.startsAt}T12:00:00Z`),
-        notes: input.notes,
-        documents: {
-          create: role.requirements.map((req) => ({
-            requirementId: req.id,
-            title: req.title,
+    workerId = input.id;
+    const current = await db.worker.findUnique({
+      where: { id: input.id },
+      include: { documents: { select: { requirementId: true } } },
+    });
+    if (!current) throw new Error("Terceirizado não encontrado.");
+    const [role, company, contract] = await Promise.all([
+      db.roleProfile.findFirst({
+        where: {
+          id: input.roleProfileId,
+          active: true,
+          OR: [{ contractId: current.contractId }, { contractId: null }],
+        },
+        include: {
+          requirements: { where: { kind: { in: ["DOCUMENT", "TRAINING"] } } },
+        },
+      }),
+      db.company.findFirst({ where: { id: input.companyId, active: true } }),
+      db.contract.findUnique({ where: { id: current.contractId } }),
+    ]);
+    if (!role) throw new Error("A função selecionada não pertence ao contrato.");
+    if (!company) throw new Error("Empresa não encontrada ou inativa.");
+    if (contract?.companyId && contract.companyId !== company.id) {
+      throw new Error("A empresa selecionada não pertence ao contrato.");
+    }
+    const existingRequirementIds = new Set(
+      current.documents.map((document) => document.requirementId).filter(Boolean),
+    );
+    const missingRequirements = role.requirements.filter(
+      (requirement) => !existingRequirementIds.has(requirement.id),
+    );
+    await db.$transaction(async (tx) => {
+      const updated = await tx.worker.update({
+        where: { id: current.id },
+        data: {
+          name: input.name,
+          companyId: company.id,
+          roleProfileId: role.id,
+          startsAt: new Date(`${input.startsAt}T12:00:00Z`),
+          notes: input.notes,
+        },
+      });
+      if (missingRequirements.length) {
+        await tx.workerDocument.createMany({
+          data: missingRequirements.map((requirement) => ({
+            workerId: current.id,
+            requirementId: requirement.id,
+            title: requirement.title,
             state: "MISSING",
           })),
+        });
+      }
+      await tx.auditLog.create({
+        data: {
+          actorId: session.user.id,
+          action: "UPDATE",
+          entityType: "Worker",
+          entityId: current.id,
+          reason: input.reason,
+          before: {
+            name: current.name,
+            companyId: current.companyId,
+            roleProfileId: current.roleProfileId,
+            startsAt: current.startsAt?.toISOString(),
+            notes: current.notes,
+          },
+          after: {
+            name: updated.name,
+            companyId: updated.companyId,
+            roleProfileId: updated.roleProfileId,
+            startsAt: updated.startsAt?.toISOString(),
+            notes: updated.notes,
+            newDocuments: missingRequirements.length,
+          },
         },
-      },
+      });
     });
-    await tx.auditLog.create({
-      data: {
-        actorId: session.user.id,
-        action: "CREATE",
-        entityType: "Worker",
-        entityId: created.id,
-        after: {
-          name: created.name,
-          cpfLast4: created.cpfLast4,
-          companyId: company.id,
-          role: role.code,
-          documents: role.requirements.length,
+  } catch (error) {
+    return { error: workerMutationError(error) };
+  }
+  revalidateWorker(workerId);
+  redirect(`/terceirizados/${workerId}`);
+}
+
+export async function deactivateWorker(
+  _previousState: WorkerMutationState,
+  formData: FormData,
+): Promise<WorkerMutationState> {
+  return setWorkerActive(formData, false);
+}
+
+export async function reactivateWorker(
+  _previousState: WorkerMutationState,
+  formData: FormData,
+): Promise<WorkerMutationState> {
+  return setWorkerActive(formData, true);
+}
+
+async function setWorkerActive(
+  formData: FormData,
+  active: boolean,
+): Promise<WorkerMutationState> {
+  const session = await requireRole(["ADMIN", "FISCAL"]);
+  let workerId = "";
+  try {
+    const input = z.object({
+      id: z.string().cuid(),
+      reason: z.string().trim().min(3).max(500),
+      endsAt: z.string().date().optional(),
+    }).parse({
+      id: formData.get("id"),
+      reason: formData.get("reason"),
+      endsAt: formData.get("endsAt") || undefined,
+    });
+    workerId = input.id;
+    const current = await db.worker.findUnique({ where: { id: input.id } });
+    if (!current) throw new Error("Terceirizado não encontrado.");
+    if (current.active === active) {
+      throw new Error(active ? "O terceirizado já está ativo." : "O terceirizado já está desligado.");
+    }
+    const updated = await db.$transaction(async (tx) => {
+      const worker = await tx.worker.update({
+        where: { id: current.id },
+        data: {
+          active,
+          endsAt: active ? null : new Date(`${input.endsAt ?? new Date().toISOString().slice(0, 10)}T12:00:00Z`),
         },
-      },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: session.user.id,
+          action: active ? "REACTIVATE" : "DEACTIVATE",
+          entityType: "Worker",
+          entityId: current.id,
+          reason: input.reason,
+          before: { active: current.active, endsAt: current.endsAt?.toISOString() },
+          after: { active: worker.active, endsAt: worker.endsAt?.toISOString() },
+        },
+      });
+      return worker;
     });
-    return created;
-  });
+    void updated;
+  } catch (error) {
+    return { error: workerMutationError(error) };
+  }
+  revalidateWorker(workerId);
+  redirect(`/terceirizados/${workerId}`);
+}
+
+function workerMutationError(error: unknown) {
+  if (error instanceof z.ZodError) return "Revise os campos obrigatórios e tente novamente.";
+  if (error instanceof Error) return error.message;
+  return "Não foi possível atualizar o terceirizado.";
+}
+
+function revalidateWorker(workerId: string) {
+  revalidatePath("/");
   revalidatePath("/colaboradores");
   revalidatePath("/terceirizados");
-  revalidatePath("/conformidade");
-  redirect(`/terceirizados/${worker.id}`);
+  revalidatePath(`/colaboradores/${workerId}`);
+  revalidatePath(`/terceirizados/${workerId}`);
+  revalidatePath("/checklists");
+  revalidatePath("/pendencias");
+  revalidatePath("/entregas");
 }
 
 export async function reviewWorkerDocument(formData: FormData) {
@@ -254,7 +480,7 @@ export async function allocateProduct(formData: FormData) {
     });
   const input = raw;
   const [worker, product] = await Promise.all([
-    db.worker.findUniqueOrThrow({ where: { id: input.workerId } }),
+    db.worker.findFirstOrThrow({ where: { id: input.workerId, active: true } }),
     db.product.findUniqueOrThrow({ where: { id: input.productId } }),
   ]);
   const proof = formData.get("proof");
@@ -328,4 +554,61 @@ export async function allocateProduct(formData: FormData) {
   revalidatePath(`/terceirizados/${worker.id}`);
   revalidatePath("/entregas");
   redirect(input.returnTo === "deliveries" ? "/entregas" : `/terceirizados/${worker.id}`);
+}
+
+export async function confirmDelivery(formData: FormData) {
+  const session = await requireRole(["ADMIN", "FISCAL", "OPERATOR"]);
+  const input = z.object({ id: z.string().cuid(), returnTo: z.string().max(1000).optional() }).parse({ id: formData.get("id"), returnTo: formData.get("returnTo") || undefined });
+  const current = await db.individualAllocation.findFirstOrThrow({ where: { id: input.id, voidedAt: null } });
+  if (!current.receiptConfirmedAt) {
+    await db.$transaction([
+      db.individualAllocation.update({ where: { id: current.id }, data: { receiptConfirmedAt: new Date() } }),
+      db.auditLog.create({ data: {
+        actorId: session.user.id,
+        action: "CONFIRM_RECEIPT",
+        entityType: "IndividualAllocation",
+        entityId: current.id,
+        after: { workerId: current.workerId, receiptConfirmed: true },
+      }}),
+    ]);
+  }
+  revalidatePath("/entregas");
+  revalidatePath(`/terceirizados/${current.workerId}`);
+  revalidatePath("/pendencias");
+  redirect(safeDeliveriesReturnTo(input.returnTo));
+}
+
+export async function voidDelivery(formData: FormData) {
+  const session = await requireRole(["ADMIN", "FISCAL"]);
+  const input = z.object({
+    id: z.string().cuid(),
+    reason: z.string().trim().min(3).max(500),
+    returnTo: z.string().max(1000).optional(),
+  }).parse({ id: formData.get("id"), reason: formData.get("reason"), returnTo: formData.get("returnTo") || undefined });
+  const current = await db.individualAllocation.findFirstOrThrow({ where: { id: input.id, voidedAt: null } });
+  const voidedAt = new Date();
+  await db.$transaction([
+    db.individualAllocation.update({ where: { id: current.id }, data: { voidedAt, voidReason: input.reason } }),
+    db.auditLog.create({ data: {
+      actorId: session.user.id,
+      action: "VOID",
+      entityType: "IndividualAllocation",
+      entityId: current.id,
+      reason: input.reason,
+      before: { workerId: current.workerId, productId: current.productId, quantity: current.quantity.toString() },
+      after: { voidedAt: voidedAt.toISOString() },
+    }}),
+  ]);
+  revalidatePath("/");
+  revalidatePath("/entregas");
+  revalidatePath(`/terceirizados/${current.workerId}`);
+  revalidatePath("/checklists");
+  revalidatePath("/pendencias");
+  redirect(safeDeliveriesReturnTo(input.returnTo));
+}
+
+function safeDeliveriesReturnTo(value?: string) {
+  if (!value || value === "/entregas") return "/entregas";
+  if (!value.startsWith("/entregas?") || value.startsWith("//")) return "/entregas";
+  return value;
 }

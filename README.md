@@ -72,4 +72,5 @@ O smoke em navegador real é executado com Playwright CLI conforme o runbook de 
 - `docs/runbooks/production-deployment.md` — gates para implantação institucional;
 - `docs/validation/2026-07-15.md` — evidências do primeiro ciclo ponta a ponta;
 - `docs/product/improvements.md` — próximos passos de governança e evolução funcional;
+- `docs/product/functional-parity.md` — comparação com o sistema anterior e decisões da consolidação;
 - `docs/adr/0001-modular-monolith.md` — decisão arquitetural.

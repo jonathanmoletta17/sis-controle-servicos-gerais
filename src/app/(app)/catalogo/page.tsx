@@ -1,6 +1,5 @@
-import Image from "next/image";
 import type { ProductClass } from "@prisma/client";
-import { ImageOff } from "lucide-react";
+import { ProductCard } from "@/components/product-preview";
 import { db } from "@/shared/infrastructure/db";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +10,11 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
   const [products, total, withPhoto] = await Promise.all([
     db.product.findMany({
       where: { active: true, ...(params.q ? { name: { contains: params.q, mode: "insensitive" } } : {}), ...(classFilter ? { class: classFilter } : {}) },
-      include: { category: true }, orderBy: [{ class: "asc" }, { name: "asc" }], take: 300,
+      include: {
+        category: true,
+        roleRequirements: { include: { roleProfile: true } },
+        _count: { select: { allocations: { where: { voidedAt: null } } } },
+      }, orderBy: [{ class: "asc" }, { name: "asc" }], take: 300,
     }),
     db.product.count({ where: { active: true } }),
     db.product.count({ where: { active: true, publicImageUrl: { not: null } } }),
@@ -29,15 +32,14 @@ export default async function CatalogPage({ searchParams }: { searchParams: Prom
         <option value="PPE">EPIs</option><option value="UNIFORM">Uniformes</option>
       </select><button className="button-secondary">Filtrar</button>
     </form>
-    <div className="catalog-grid">{products.map((product) => <article className="product-card" key={product.id}>
-      <div className="product-image">{product.publicImageUrl ?
-        <Image src={product.publicImageUrl} alt={product.name} width={360} height={240} /> :
-        <div className="product-placeholder"><ImageOff className="size-7" style={{ margin: "0 auto 8px" }} />Sem foto na planilha</div>}
-      </div>
-      <div className="product-body"><div><span className="badge">{classLabel(product.class)}</span></div><h3>{product.name}</h3>
-        {product.specification && <p className="muted text-xs">{product.specification}</p>}
-        <div className="product-meta"><span>{product.unitCode}</span><span>{product.sourceSheet} · linha {product.sourceRow}</span></div>
-      </div></article>)}</div>
+    <p className="interaction-hint">Clique em qualquer material para ampliar a foto e consultar seus detalhes.</p>
+    <div className="catalog-grid">{products.map((product) => <ProductCard key={product.id} product={{
+      id: product.id, name: product.name, classLabel: classLabel(product.class), unitCode: product.unitCode,
+      specification: product.specification, packaging: product.packaging, publicImageUrl: product.publicImageUrl,
+      sourceSheet: product.sourceSheet, sourceRow: product.sourceRow, categoryName: product.category?.name && !product.category.name.match(/^[A-Z_]+$/) ? product.category.name : classLabel(product.class),
+      roles: [...new Set(product.roleRequirements.map((requirement) => requirement.roleProfile.name))],
+      deliveries: product._count.allocations,
+    }} />)}</div>
   </>;
 }
 

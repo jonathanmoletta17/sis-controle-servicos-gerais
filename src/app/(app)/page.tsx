@@ -10,8 +10,9 @@ export default async function DashboardPage() {
     db.product.count({ where: { active: true, publicImageUrl: { not: null } } }),
     db.worker.count(),
     db.worker.count({ where: { active: true } }),
-    db.individualAllocation.count(),
+    db.individualAllocation.count({ where: { voidedAt: null } }),
     db.individualAllocation.findMany({
+      where: { voidedAt: null },
       include: { worker: true, product: true },
       orderBy: { allocatedAt: "desc" },
       take: 6,

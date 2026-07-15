@@ -5,10 +5,14 @@ import { getServerSession } from "next-auth";
 import { ShieldCheck } from "lucide-react";
 import { authOptions } from "@/shared/auth/options";
 import { LoginForm } from "@/components/login-form";
+import { db } from "@/shared/infrastructure/db";
 
 export default async function LoginPage() {
   const session = await getServerSession(authOptions);
-  if (session) redirect("/");
+  if (session?.user?.id) {
+    const user = await db.user.findUnique({ where: { id: session.user.id }, select: { active: true } });
+    if (user?.active) redirect("/");
+  }
   return (
     <main className="login-shell">
       <div className="login-layout">

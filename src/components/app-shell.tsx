@@ -21,7 +21,7 @@ export function AppShell({
             <span>Serviços Gerais<br />Casa Civil RS</span>
           </div>
         </div>
-        <SidebarLinks />
+        <SidebarLinks role={session.user.role} />
         <div className="sidebar-user">
           <CircleUserRound className="size-8" color="#16865d" />
           <div>
