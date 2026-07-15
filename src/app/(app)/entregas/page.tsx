@@ -16,6 +16,7 @@ export default async function DeliveriesPage() {
       <span className="badge green">{deliveries.length} registros</span></header>
     <section className="card mb-8"><div className="section-title"><h2>Nova entrega</h2></div>
       {workers.length ? <form action={allocateProduct} className="form-grid">
+        <input type="hidden" name="returnTo" value="deliveries" />
         <label className="field-label">Terceirizado<select className="select" name="workerId" required>{workers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name} · {worker.roleProfile?.name ?? "sem função"}</option>)}</select></label>
         <label className="field-label">Material<select className="select" name="productId" required>{products.map((product) => <option key={product.id} value={product.id}>{product.name} · {product.unitCode}</option>)}</select></label>
         <label className="field-label">Quantidade<input className="field" name="quantity" type="number" min="0.001" step="0.001" required /></label>

@@ -3,6 +3,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/shared/infrastructure/db";
@@ -83,7 +84,7 @@ export async function createWorker(formData: FormData) {
   revalidatePath("/colaboradores");
   revalidatePath("/terceirizados");
   revalidatePath("/conformidade");
-  void worker.id;
+  redirect(`/terceirizados/${worker.id}`);
 }
 
 export async function reviewWorkerDocument(formData: FormData) {
@@ -226,6 +227,7 @@ export async function allocateProduct(formData: FormData) {
       quantity: z.coerce.number().positive().max(10000),
       deliveredAt: z.string().date(),
       receiptConfirmed: z.enum(["yes", "no"]).default("no"),
+      returnTo: z.enum(["deliveries", "worker"]).default("worker"),
       notes: z.string().trim().max(1000).optional(),
     })
     .parse({
@@ -234,6 +236,7 @@ export async function allocateProduct(formData: FormData) {
       quantity: formData.get("quantity"),
       deliveredAt: formData.get("deliveredAt"),
       receiptConfirmed: formData.get("receiptConfirmed") || "no",
+      returnTo: formData.get("returnTo") || "worker",
       notes: formData.get("notes") || undefined,
     });
   const input = raw;
@@ -292,4 +295,5 @@ export async function allocateProduct(formData: FormData) {
   revalidatePath(`/colaboradores/${worker.id}`);
   revalidatePath(`/terceirizados/${worker.id}`);
   revalidatePath("/entregas");
+  redirect(input.returnTo === "deliveries" ? "/entregas" : `/terceirizados/${worker.id}`);
 }

@@ -143,6 +143,7 @@ export default async function WorkerPage({
           {products.length ? (
             <form action={allocateProduct} className="form-grid">
               <input type="hidden" name="workerId" value={worker.id} />
+              <input type="hidden" name="returnTo" value="worker" />
               <label className="field-label wide">
                 Material
                 <select className="select" name="productId" required>
