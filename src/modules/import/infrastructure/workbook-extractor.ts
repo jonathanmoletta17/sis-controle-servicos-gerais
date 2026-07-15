@@ -475,7 +475,7 @@ export async function extractWorkbook(
   );
 
   return {
-    sourceFile: filePath,
+    sourceFile: path.basename(filePath),
     sourceSha256,
     sheetCount: workbook.worksheets.length,
     catalog,
