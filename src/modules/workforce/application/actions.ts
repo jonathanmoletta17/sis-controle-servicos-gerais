@@ -17,19 +17,30 @@ import {
 export type WorkerFormState = { error: string | null };
 export type WorkerMutationState = { error: string | null };
 
+async function resolveContractId(roleContractId: string | null): Promise<string> {
+  if (roleContractId) return roleContractId;
+  const contracts = await db.contract.findMany({ select: { id: true } });
+  if (contracts.length !== 1) {
+    throw new Error(
+      "Não foi possível determinar o contrato automaticamente. Vincule a função a um contrato ou mantenha apenas um contrato cadastrado.",
+    );
+  }
+  return contracts[0]!.id;
+}
+
 export async function createWorker(
   _previousState: WorkerFormState,
   formData: FormData,
 ): Promise<WorkerFormState> {
   const session = await requireRole(["ADMIN", "FISCAL", "OPERATOR"]);
   let workerId: string;
+  let photoObjectId: string | null = null;
+  let photoStorage: { storageKey: string; url: string | null } | null = null;
   try {
     const input = z
       .object({
         name: z.string().trim().min(3).max(180),
         cpf: z.string().trim().min(11).max(18),
-        contractId: z.string().cuid(),
-        companyId: z.string().cuid(),
         roleProfileId: z.string().cuid(),
         startsAt: z.string().date(),
         notes: z.string().trim().max(1000).optional(),
@@ -37,32 +48,46 @@ export async function createWorker(
       .parse({
         name: formData.get("name"),
         cpf: formData.get("cpf"),
-        contractId: formData.get("contractId"),
-        companyId: formData.get("companyId"),
         roleProfileId: formData.get("roleProfileId"),
         startsAt: formData.get("startsAt"),
         notes: formData.get("notes") || undefined,
       });
-    const [role, contract, company] = await Promise.all([
-      db.roleProfile.findFirst({
-        where: {
-          id: input.roleProfileId,
-          active: true,
-          OR: [{ contractId: input.contractId }, { contractId: null }],
+    const role = await db.roleProfile.findFirst({
+      where: { id: input.roleProfileId, active: true },
+      include: {
+        requirements: { where: { kind: { in: ["DOCUMENT", "TRAINING"] } } },
+      },
+    });
+    if (!role) throw new Error("Função não encontrada ou inativa.");
+    const contractId = await resolveContractId(role.contractId);
+    const photo = formData.get("photo");
+    if (photo instanceof File && photo.size > 0) {
+      if (!acceptedFiles.has(photo.type) || photo.type === "application/pdf")
+        throw new Error("A foto deve ser JPG ou PNG.");
+      const max = Number(process.env.UPLOAD_MAX_BYTES ?? 10 * 1024 * 1024);
+      if (photo.size > max)
+        throw new Error(`Foto excede ${Math.floor(max / 1024 / 1024)} MB.`);
+      const bytes = Buffer.from(await photo.arrayBuffer());
+      if (!hasExpectedSignature(bytes, photo.type))
+        throw new Error("Arquivo de foto inválido.");
+      const extension = acceptedFiles.get(photo.type)!;
+      const storageKey = `worker-photos/${randomUUID()}.${extension}`;
+      const stored = await storePrivateFile(storageKey, bytes, photo.type);
+      photoStorage = stored;
+      const object = await db.fileObject.create({
+        data: {
+          storageKey,
+          url: stored.url,
+          mimeType: photo.type,
+          sizeBytes: photo.size,
+          sha256: createHash("sha256").update(bytes).digest("hex"),
+          originalName: path.basename(photo.name).slice(0, 240),
+          createdById: session.user.id,
+          metadata: { storage: stored.storage, kind: "worker-photo" },
         },
-        include: {
-          requirements: { where: { kind: { in: ["DOCUMENT", "TRAINING"] } } },
-        },
-      }),
-      db.contract.findUnique({ where: { id: input.contractId } }),
-      db.company.findFirst({ where: { id: input.companyId, active: true } }),
-    ]);
-    if (!contract) throw new Error("Contrato não encontrado.");
-    if (!company) throw new Error("Empresa não encontrada ou inativa.");
-    if (contract.companyId && contract.companyId !== company.id) {
-      throw new Error("A empresa selecionada não pertence ao contrato.");
+      });
+      photoObjectId = object.id;
     }
-    if (!role) throw new Error("A função selecionada não pertence ao contrato.");
     const cpf = protectCpf(input.cpf);
     const worker = await db.$transaction(async (tx) => {
       const created = await tx.worker.create({
@@ -71,9 +96,9 @@ export async function createWorker(
           cpfEncrypted: cpf.encrypted,
           cpfHash: cpf.hash,
           cpfLast4: cpf.last4,
-          contractId: input.contractId,
-          companyId: company.id,
+          contractId,
           roleProfileId: role.id,
+          photoFileId: photoObjectId,
           startsAt: new Date(`${input.startsAt}T12:00:00Z`),
           notes: input.notes,
           documents: {
@@ -94,9 +119,9 @@ export async function createWorker(
           after: {
             name: created.name,
             cpfLast4: created.cpfLast4,
-            companyId: company.id,
             role: role.code,
             documents: role.requirements.length,
+            photo: !!photoObjectId,
           },
         },
       });
@@ -104,6 +129,12 @@ export async function createWorker(
     });
     workerId = worker.id;
   } catch (error) {
+    if (photoObjectId) {
+      await db.fileObject.delete({ where: { id: photoObjectId } }).catch(() => undefined);
+    }
+    if (photoStorage) {
+      await deletePrivateFile(photoStorage.storageKey, photoStorage.url).catch(() => undefined);
+    }
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"

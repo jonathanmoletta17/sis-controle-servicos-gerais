@@ -498,6 +498,7 @@ model Worker {
   contractId    String
   companyId     String?
   roleProfileId String?
+  photoFileId   String?
   name          String
   cpfEncrypted  String?
   cpfHash       String?   @unique
@@ -512,6 +513,7 @@ model Worker {
   contract    Contract               @relation(fields: [contractId], references: [id], onDelete: Cascade)
   company     Company?               @relation(fields: [companyId], references: [id], onDelete: SetNull)
   roleProfile RoleProfile?           @relation(fields: [roleProfileId], references: [id], onDelete: SetNull)
+  photo       FileObject?            @relation("WorkerPhoto", fields: [photoFileId], references: [id], onDelete: SetNull)
   documents   WorkerDocument[]
   allocations IndividualAllocation[]
 
@@ -586,6 +588,7 @@ model FileObject {
   workerDocuments    WorkerDocument[]
   signatures         ReceiptSignature[]
   allocationProofs   IndividualAllocation[] @relation("AllocationProof")
+  workerPhotos       Worker[]               @relation("WorkerPhoto")
 
   @@index([sha256])
 }

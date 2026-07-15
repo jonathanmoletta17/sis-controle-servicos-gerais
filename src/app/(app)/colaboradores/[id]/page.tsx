@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
+import { User } from "lucide-react";
 import { ProductPreviewButton } from "@/components/product-preview";
 import { WorkerManagementPanel } from "@/components/worker-management-panel";
 import {
@@ -61,13 +63,20 @@ export default async function WorkerPage({
   return (
     <>
       <header className="page-header">
-        <div>
-          <p className="eyebrow">Prontuário do terceirizado</p>
-          <h1>{worker.name}</h1>
-          <p>
-            {worker.roleProfile?.name ?? "Sem função"} ·{" "}
-            {worker.contract.number}
-          </p>
+        <div className="worker-name-cell">
+          {worker.photoFileId ? (
+            <Image className="worker-avatar profile-avatar" src={`/api/files/${worker.photoFileId}/download`} alt="" width={56} height={56} unoptimized />
+          ) : (
+            <span className="worker-avatar-placeholder profile-avatar"><User className="size-6" /></span>
+          )}
+          <div>
+            <p className="eyebrow">Prontuário do terceirizado</p>
+            <h1>{worker.name}</h1>
+            <p>
+              {worker.roleProfile?.name ?? "Sem função"} ·{" "}
+              {worker.contract.number}
+            </p>
+          </div>
         </div>
         <div className="actions"><Link className="button-secondary" href="/terceirizados">← Voltar</Link><Link className="button-secondary" href={`/relatorio/${worker.id}`} target="_blank">Gerar relatório</Link><span className={`badge ${worker.active ? "green" : "red"}`}>{worker.active ? "Ativo" : "Desligado"}</span></div>
       </header>

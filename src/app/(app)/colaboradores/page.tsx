@@ -1,6 +1,8 @@
 import Link from "next/link";
+import Image from "next/image";
 import { Prisma } from "@prisma/client";
-import { WorkerCreateForm } from "@/components/worker-create-form";
+import { User } from "lucide-react";
+import { WorkerCreateModal } from "@/components/worker-create-modal";
 import { db } from "@/shared/infrastructure/db";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +17,7 @@ export default async function WorkersPage({ searchParams }: { searchParams: Prom
       ...(cpfDigits.length >= 4 ? [{ cpfLast4: { equals: cpfDigits.slice(-4) } }] : []),
     ] } : {}),
   };
-  const [workers, contracts, companies, roles] = await Promise.all([
+  const [workers, roles] = await Promise.all([
     db.worker.findMany({
       where,
       include: {
@@ -24,8 +26,6 @@ export default async function WorkersPage({ searchParams }: { searchParams: Prom
       },
       orderBy: { name: "asc" },
     }),
-    db.contract.findMany({ orderBy: { title: "asc" } }),
-    db.company.findMany({ where: { active: true }, orderBy: { legalName: "asc" } }),
     db.roleProfile.findMany({
       where: { active: true },
       orderBy: { name: "asc" },
@@ -41,18 +41,11 @@ export default async function WorkersPage({ searchParams }: { searchParams: Prom
             Cadastro completo, função, empresa, checklist e histórico de materiais recebidos por pessoa.
           </p>
         </div>
-        <span className="badge green">{workers.filter((worker) => worker.active).length} ativos</span>
-      </header>
-      <section className="card mb-8">
-        <div className="section-title">
-          <h2>Novo terceirizado</h2>
+        <div className="actions">
+          <span className="badge green">{workers.filter((worker) => worker.active).length} ativos</span>
+          <WorkerCreateModal roles={roles.map((role) => ({ id: role.id, label: role.name }))} />
         </div>
-        <WorkerCreateForm
-          companies={companies.map((company) => ({ id: company.id, label: company.tradeName ?? company.legalName }))}
-          contracts={contracts.map((contract) => ({ id: contract.id, label: `${contract.number} · ${contract.title}` }))}
-          roles={roles.map((role) => ({ id: role.id, label: role.name, contractId: role.contractId }))}
-        />
-      </section>
+      </header>
       <form className="toolbar">
         <input className="field" name="q" defaultValue={query} placeholder="Buscar por nome ou 4 últimos dígitos do CPF…" />
         <select className="select max-w-md" name="status" defaultValue={params.status ?? "active"}><option value="active">Somente ativos</option><option value="inactive">Somente desligados</option><option value="all">Todos</option></select>
@@ -76,7 +69,14 @@ export default async function WorkersPage({ searchParams }: { searchParams: Prom
               workers.map((w) => (
                 <tr key={w.id}>
                   <td>
-                    <Link className="material-link" href={`/terceirizados/${w.id}`}>{w.name}</Link>
+                    <span className="worker-name-cell">
+                      {w.photoFileId ? (
+                        <Image className="worker-avatar" src={`/api/files/${w.photoFileId}/download`} alt="" width={34} height={34} unoptimized />
+                      ) : (
+                        <span className="worker-avatar-placeholder"><User className="size-4" /></span>
+                      )}
+                      <Link className="material-link" href={`/terceirizados/${w.id}`}>{w.name}</Link>
+                    </span>
                   </td>
                   <td>{w.company?.tradeName ?? w.company?.legalName ?? "—"}</td>
                   <td>{w.roleProfile?.name ?? "Sem função"}</td>
