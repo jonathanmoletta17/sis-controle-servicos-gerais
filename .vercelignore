@@ -1,0 +1,10 @@
+.env
+.env.*
+.playwright-cli/
+output/
+data/raw/
+data/private/
+data/import-runs/
+coverage/
+playwright-report/
+test-results/
