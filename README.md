@@ -1,36 +1,74 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SIS Serviços Gerais
 
-## Getting Started
+Sistema institucional para controlar obrigações contratuais, competências, recebimentos, inspeção, estoque, uniformes/EPI e conformidade documental de Serviços Gerais da Casa Civil do Rio Grande do Sul.
 
-First, run the development server:
+## Princípio do domínio
+
+O sistema não pergunta apenas se um item “já foi entregue”. Ele registra:
+
+`obrigação vigente + competência + destino + devido + entregue + aceito + rejeitado + dispensado + pendente`
+
+O XLSX legado é importado com proveniência e anomalias. Valores como `Não`, `ok`, `Ainda temos`, parcialidades e datas textuais permanecem evidência; não são convertidos silenciosamente em fatos contratuais.
+
+## Stack
+
+- Next.js 16, React 19 e TypeScript;
+- PostgreSQL e Prisma 6 com migrations;
+- Auth.js/NextAuth por credenciais e RBAC;
+- modelo de evidências privadas preparado para um storage institucional (a integração do provedor é um gate de implantação);
+- Vitest e smoke de navegador real via Playwright CLI;
+- Docker Compose para desenvolvimento.
+
+## Início rápido
 
 ```bash
+cp .env.example .env
+docker compose up -d
+npm install
+npm run db:deploy
+npm run db:seed
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abra `http://localhost:3000`. As credenciais locais vêm de `ADMIN_EMAIL` e `ADMIN_PASSWORD`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Importação do XLSX
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+O arquivo original não é versionado. Copie-o para:
 
-## Learn More
+```text
+data/raw/CHECKLISTS-CAROLDO-servicosGerais.xlsx
+```
 
-To learn more about Next.js, take a look at the following resources:
+Valide sem persistir:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run import:validate
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Importe catálogo, obrigações em revisão, perfis e requisitos:
 
-## Deploy on Vercel
+```bash
+npm run import:xlsx
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+O hash esperado está em `.env.example`. Uma divergência bloqueia a importação até revisão explícita.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Gates
+
+```bash
+npm run check
+npm run build
+```
+
+O smoke em navegador real é executado com Playwright CLI conforme o runbook de validação.
+
+## Documentação
+
+- `docs/architecture/overview.md` — contextos e fluxo;
+- `docs/domain/open-decisions.md` — decisões que a planilha não permite inferir;
+- `docs/runbooks/local-development.md` — ambiente local;
+- `docs/runbooks/backup-restore.md` — recuperação;
+- `docs/runbooks/production-deployment.md` — gates para implantação institucional;
+- `docs/validation/2026-07-15.md` — evidências do primeiro ciclo ponta a ponta;
+- `docs/adr/0001-modular-monolith.md` — decisão arquitetural.

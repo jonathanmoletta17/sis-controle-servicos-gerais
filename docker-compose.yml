@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: sis-servicos-gerais-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: servicos_gerais
+      POSTGRES_USER: servicos
+      POSTGRES_PASSWORD: servicos
+    ports:
+      - "5434:5432"
+    volumes:
+      - servicos_gerais_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U servicos -d servicos_gerais"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  servicos_gerais_pgdata:
