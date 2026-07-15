@@ -13,6 +13,21 @@
 `DATABASE_URL`, `DIRECT_URL`, `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, `PII_ENCRYPTION_KEY`,
 credenciais iniciais e `BLOB_READ_WRITE_TOKEN`. Segredos locais e a planilha original não podem ser publicados.
 
+## Acesso Vercel e Neon para manutenção
+
+O banco é um recurso Neon gerenciado pelo Marketplace da Vercel. Para a operação atual não é
+necessário fornecer senha do Neon, API key do Neon nem qualquer segredo em conversa. O acesso
+necessário é:
+
+1. sessão ativa da Vercel CLI na conta/equipe proprietária (`npx vercel login` se expirar);
+2. permissão de manutenção no projeto `sis-controle-servicos-gerais`;
+3. permissão para gerenciar integrações Marketplace, variáveis e deployments;
+4. projeto local ligado pela pasta `.vercel` — arquivo local, não versionado;
+5. variáveis obtidas diretamente da Vercel, nunca copiadas para issue, commit ou chat.
+
+O Neon herda a autorização do recurso integrado. Uma API key própria só será necessária se no
+futuro houver automação fora da Vercel, como administração direta pela API/CLI do Neon.
+
 ## Sequência
 
 1. Restaurar um backup em ambiente de homologação e executar `npm run db:deploy`.
@@ -22,5 +37,6 @@ credenciais iniciais e `BLOB_READ_WRITE_TOKEN`. Segredos locais e a planilha ori
 5. Publicar com health check em `/api/health`, logs e rotina de backup.
 6. Somente então resolver decisões, ativar obrigações e gerar competências.
 
-Estado em 15/07/2026: projeto Vercel e Blob privado `gru1` criados. O banco Neon `gru1`
-aguarda o aceite dos termos do Marketplace pelo titular da conta antes do provisionamento.
+Estado em 15/07/2026: Vercel, Blob privado e Neon estão provisionados; migrations, seed,
+importação, deploy e smoke autenticado foram concluídos. URL canônica:
+`https://sis-controle-servicos-gerais.vercel.app`.

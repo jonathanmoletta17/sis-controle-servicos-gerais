@@ -9,7 +9,10 @@ import { z } from "zod";
 import { db } from "@/shared/infrastructure/db";
 import { requireRole } from "@/shared/auth/dal";
 import { protectCpf } from "@/shared/security/pii";
-import { storePrivateFile } from "@/shared/infrastructure/file-storage";
+import {
+  deletePrivateFile,
+  storePrivateFile,
+} from "@/shared/infrastructure/file-storage";
 
 export async function createWorker(formData: FormData) {
   const session = await requireRole(["ADMIN", "FISCAL", "OPERATOR"]);
@@ -134,7 +137,9 @@ export async function reviewWorkerDocument(formData: FormData) {
     }),
   ]);
   revalidatePath(`/colaboradores/${input.workerId}`);
+  revalidatePath(`/terceirizados/${input.workerId}`);
   revalidatePath("/conformidade");
+  redirect(`/terceirizados/${input.workerId}`);
 }
 
 const acceptedFiles = new Map([
@@ -178,6 +183,7 @@ export async function uploadWorkerDocument(formData: FormData) {
   });
   const storageKey = `worker-documents/${ids.workerId}/${randomUUID()}.${extension}`;
   const stored = await storePrivateFile(storageKey, bytes, file.type);
+  let objectId: string | null = null;
   try {
     const object = await db.fileObject.create({
       data: {
@@ -191,6 +197,7 @@ export async function uploadWorkerDocument(formData: FormData) {
         metadata: { storage: stored.storage },
       },
     });
+    objectId = object.id;
     await db.$transaction([
       db.workerDocument.update({
         where: { id: document.id },
@@ -212,10 +219,16 @@ export async function uploadWorkerDocument(formData: FormData) {
       }),
     ]);
   } catch (error) {
+    if (objectId) {
+      await db.fileObject.delete({ where: { id: objectId } }).catch(() => undefined);
+    }
+    await deletePrivateFile(stored.storageKey, stored.url).catch(() => undefined);
     throw error;
   }
   revalidatePath(`/colaboradores/${ids.workerId}`);
+  revalidatePath(`/terceirizados/${ids.workerId}`);
   revalidatePath("/conformidade");
+  redirect(`/terceirizados/${ids.workerId}`);
 }
 
 export async function allocateProduct(formData: FormData) {
@@ -240,8 +253,13 @@ export async function allocateProduct(formData: FormData) {
       notes: formData.get("notes") || undefined,
     });
   const input = raw;
+  const [worker, product] = await Promise.all([
+    db.worker.findUniqueOrThrow({ where: { id: input.workerId } }),
+    db.product.findUniqueOrThrow({ where: { id: input.productId } }),
+  ]);
   const proof = formData.get("proof");
   let proofObjectId: string | null = null;
+  let proofStorage: { storageKey: string; url: string | null } | null = null;
   if (proof instanceof File && proof.size > 0) {
     if (!acceptedFiles.has(proof.type) || proof.type === "application/pdf")
       throw new Error("A foto da entrega deve ser JPG ou PNG.");
@@ -252,46 +270,60 @@ export async function allocateProduct(formData: FormData) {
     const extension = acceptedFiles.get(proof.type)!;
     const storageKey = `delivery-proofs/${input.workerId}/${randomUUID()}.${extension}`;
     const stored = await storePrivateFile(storageKey, bytes, proof.type);
-    const object = await db.fileObject.create({ data: {
-      storageKey, url: stored.url, mimeType: proof.type, sizeBytes: proof.size,
-      sha256: createHash("sha256").update(bytes).digest("hex"),
-      originalName: path.basename(proof.name).slice(0, 240), createdById: session.user.id,
-      metadata: { storage: stored.storage, kind: "delivery-proof" },
-    }});
-    proofObjectId = object.id;
+    proofStorage = stored;
+    try {
+      const object = await db.fileObject.create({ data: {
+        storageKey, url: stored.url, mimeType: proof.type, sizeBytes: proof.size,
+        sha256: createHash("sha256").update(bytes).digest("hex"),
+        originalName: path.basename(proof.name).slice(0, 240), createdById: session.user.id,
+        metadata: { storage: stored.storage, kind: "delivery-proof" },
+      }});
+      proofObjectId = object.id;
+    } catch (error) {
+      await deletePrivateFile(stored.storageKey, stored.url).catch(() => undefined);
+      throw error;
+    }
   }
-  const [worker, product] = await Promise.all([
-    db.worker.findUniqueOrThrow({ where: { id: input.workerId } }),
-    db.product.findUniqueOrThrow({ where: { id: input.productId } }),
-  ]);
-  await db.$transaction(async (tx) => {
-    await tx.individualAllocation.create({
-      data: {
-        workerId: worker.id,
-        productId: product.id,
-        quantity: new Prisma.Decimal(input.quantity),
-        unitCode: product.unitCode,
-        allocatedAt: new Date(`${input.deliveredAt}T12:00:00Z`),
-        receiptConfirmedAt: input.receiptConfirmed === "yes" ? new Date() : null,
-        proofFileId: proofObjectId,
-        notes: input.notes,
-      },
-    });
-    await tx.auditLog.create({
-      data: {
-        actorId: session.user.id,
-        action: "DELIVER_TO_WORKER",
-        entityType: "Worker",
-        entityId: worker.id,
-        reason: input.notes,
-        after: {
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.individualAllocation.create({
+        data: {
+          workerId: worker.id,
           productId: product.id,
-          quantity: input.quantity,
-          receiptConfirmed: input.receiptConfirmed,
+          quantity: new Prisma.Decimal(input.quantity),
+          unitCode: product.unitCode,
+          allocatedAt: new Date(`${input.deliveredAt}T12:00:00Z`),
+          receiptConfirmedAt: input.receiptConfirmed === "yes" ? new Date() : null,
+          proofFileId: proofObjectId,
+          notes: input.notes,
         },
-      },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: session.user.id,
+          action: "DELIVER_TO_WORKER",
+          entityType: "Worker",
+          entityId: worker.id,
+          reason: input.notes,
+          after: {
+            productId: product.id,
+            quantity: input.quantity,
+            receiptConfirmed: input.receiptConfirmed,
+          },
+        },
+      });
     });
-  });
+  } catch (error) {
+    if (proofObjectId) {
+      await db.fileObject.delete({ where: { id: proofObjectId } }).catch(() => undefined);
+    }
+    if (proofStorage) {
+      await deletePrivateFile(proofStorage.storageKey, proofStorage.url).catch(
+        () => undefined,
+      );
+    }
+    throw error;
+  }
   revalidatePath(`/colaboradores/${worker.id}`);
   revalidatePath(`/terceirizados/${worker.id}`);
   revalidatePath("/entregas");
