@@ -23,7 +23,7 @@ export default async function WorkerPage({
         orderBy: { title: "asc" },
       },
       allocations: {
-        include: { product: true },
+        include: { product: true, proofFile: true },
         orderBy: { allocatedAt: "desc" },
       },
     },
@@ -191,6 +191,7 @@ export default async function WorkerPage({
                 <span className="muted text-xs">
                   {a.allocatedAt.toLocaleDateString("pt-BR")} · {a.receiptConfirmedAt ? "recebimento confirmado" : "confirmação pendente"}
                 </span>
+                {a.proofFile && <><br /><a className="button-secondary mt-4" href={`/api/files/${a.proofFile.id}/download`}>Abrir comprovante</a></>}
               </div>
             ))}
           </div>

@@ -42,6 +42,8 @@ async function main() {
     catalogWithoutEmbeddedImage:
       extraction.catalog.length - extraction.catalogWithEmbeddedImage,
     embeddedMediaUsed: extraction.embeddedMediaCount,
+    workbookMediaFiles: extraction.workbookMediaCount,
+    unmappedNonLogoMedia: extraction.unmappedEmbeddedMediaCount,
     issues: {
       error: extraction.issues.filter((issue) => issue.severity === "ERROR")
         .length,

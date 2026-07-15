@@ -58,5 +58,7 @@ export type WorkbookExtraction = {
   documents: DocumentRequirementRecord[];
   issues: ImportIssueRecord[];
   embeddedMediaCount: number;
+  workbookMediaCount: number;
+  unmappedEmbeddedMediaCount: number;
   catalogWithEmbeddedImage: number;
 };

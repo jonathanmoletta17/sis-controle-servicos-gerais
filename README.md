@@ -6,7 +6,7 @@ Sistema institucional para controlar os materiais de Serviços Gerais, o cadastr
 
 `materiais da planilha → terceirizado e função → checklist → entrega → confirmação de recebimento`
 
-O XLSX é importado com proveniência. A base atual possui 188 materiais; 102 têm foto vinculada na própria fonte e 86 aparecem com a indicação explícita “sem foto na planilha”. Nenhum terceirizado é inventado: a fonte contém formulários em branco e o cadastro real é feito pela fiscalização.
+O XLSX é importado com proveniência. A base atual possui 188 materiais; 155 têm foto vinculada na própria fonte e 33 aparecem com a indicação explícita “sem foto na planilha”. A auditoria classifica 109 mídias do arquivo: 1 logotipo, 98 imagens únicas vinculadas aos materiais (reutilizadas em diferentes funções) e 10 imagens adicionais duplicadas sem âncora de linha válida. Nenhum terceirizado é inventado: a fonte contém formulários em branco e o cadastro real é feito pela fiscalização.
 
 ## Stack
 

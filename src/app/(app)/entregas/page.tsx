@@ -8,7 +8,7 @@ export default async function DeliveriesPage() {
   const [workers, products, deliveries] = await Promise.all([
     db.worker.findMany({ where: { active: true }, include: { roleProfile: true }, orderBy: { name: "asc" } }),
     db.product.findMany({ where: { active: true }, orderBy: { name: "asc" } }),
-    db.individualAllocation.findMany({ include: { worker: true, product: true }, orderBy: { allocatedAt: "desc" }, take: 300 }),
+    db.individualAllocation.findMany({ include: { worker: true, product: true, proofFile: true }, orderBy: { allocatedAt: "desc" }, take: 300 }),
   ]);
   return <>
     <header className="page-header"><div><p className="eyebrow">Controle individual</p><h1>Entregas</h1>
@@ -26,12 +26,12 @@ export default async function DeliveriesPage() {
         <div className="wide"><button className="button-primary">Registrar entrega</button></div>
       </form> : <div className="empty">Cadastre um terceirizado antes de registrar entregas. <Link href="/terceirizados">Abrir cadastro →</Link></div>}
     </section>
-    <div className="data-table-wrap"><table><thead><tr><th>Data</th><th>Terceirizado</th><th>Material</th><th>Quantidade</th><th>Recebimento</th><th></th></tr></thead>
+    <div className="data-table-wrap"><table><thead><tr><th>Data</th><th>Terceirizado</th><th>Material</th><th>Quantidade</th><th>Recebimento</th><th>Comprovante</th><th></th></tr></thead>
       <tbody>{deliveries.length ? deliveries.map((delivery) => <tr key={delivery.id}>
         <td>{delivery.allocatedAt.toLocaleDateString("pt-BR")}</td><td><strong>{delivery.worker.name}</strong></td><td>{delivery.product.name}</td>
-        <td>{delivery.quantity.toString()} {delivery.unitCode}</td><td><span className={`badge ${delivery.receiptConfirmedAt ? "green" : "amber"}`}>{delivery.receiptConfirmedAt ? "Confirmado" : "Pendente"}</span></td>
+        <td>{delivery.quantity.toString()} {delivery.unitCode}</td><td><span className={`badge ${delivery.receiptConfirmedAt ? "green" : "amber"}`}>{delivery.receiptConfirmedAt ? "Confirmado" : "Pendente"}</span></td><td>{delivery.proofFile ? <a className="button-secondary" href={`/api/files/${delivery.proofFile.id}/download`}>Abrir</a> : "—"}</td>
         <td className="text-right"><Link className="button-secondary" href={`/terceirizados/${delivery.workerId}`}>Abrir prontuário</Link></td>
-      </tr>) : <tr><td colSpan={6} className="empty">Nenhuma entrega registrada.</td></tr>}</tbody>
+      </tr>) : <tr><td colSpan={7} className="empty">Nenhuma entrega registrada.</td></tr>}</tbody>
     </table></div>
   </>;
 }

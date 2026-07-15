@@ -99,16 +99,48 @@ function sniffImage(buffer: Buffer): WorkbookImage["extension"] | null {
   return null;
 }
 
-function imagesBySourceRow(worksheet: Worksheet): Map<number, number> {
-  const images = new Map<number, number>();
+export function matchImagesToCatalogRows(
+  recordRows: number[],
+  placements: Array<{ row: number; imageId: number }>,
+): Map<number, number> {
+  const sortedRows = [...recordRows].sort((a, b) => a - b);
+  const candidates = placements.flatMap((placement) => {
+    let recordIndex = -1;
+    for (let index = 0; index < sortedRows.length; index += 1) {
+      if (sortedRows[index] > placement.row) break;
+      recordIndex = index;
+    }
+    if (recordIndex < 0) return [];
+    const recordRow = sortedRows[recordIndex];
+    const nextRow = sortedRows[recordIndex + 1];
+    const withinBlock = nextRow
+      ? placement.row < nextRow
+      : placement.row - recordRow <= 10;
+    return withinBlock
+      ? [{ ...placement, recordRow, distance: placement.row - recordRow }]
+      : [];
+  });
+  candidates.sort((a, b) => a.distance - b.distance || a.row - b.row);
+  const matches = new Map<number, number>();
+  for (const candidate of candidates) {
+    if (!matches.has(candidate.recordRow))
+      matches.set(candidate.recordRow, candidate.imageId);
+  }
+  return matches;
+}
+
+function imagesBySourceRow(
+  worksheet: Worksheet,
+  recordRows: number[],
+): Map<number, number> {
+  const placements: Array<{ row: number; imageId: number }> = [];
   for (const image of worksheet.getImages()) {
     const imageId = Number(image.imageId);
     // A imagem 0 é o logotipo institucional repetido no cabeçalho das planilhas.
     if (!Number.isFinite(imageId) || imageId === 0) continue;
-    const sourceRow = image.range.tl.nativeRow + 1;
-    if (!images.has(sourceRow)) images.set(sourceRow, imageId);
+    placements.push({ row: image.range.tl.nativeRow + 1, imageId });
   }
-  return images;
+  return matchImagesToCatalogRows(recordRows, placements);
 }
 
 function extractCatalogSheet(worksheet: Worksheet): CatalogRecord[] {
@@ -147,7 +179,6 @@ function extractCatalogSheet(worksheet: Worksheet): CatalogRecord[] {
   });
   const specificationCol = otherDescriptionColumns[0] ?? null;
   const role = roleFromSheet(worksheet.name);
-  const rowImages = imagesBySourceRow(worksheet);
   const records: CatalogRecord[] = [];
 
   for (
@@ -212,11 +243,17 @@ function extractCatalogSheet(worksheet: Worksheet): CatalogRecord[] {
       reviewReasons: recurrence.reviewReasons,
       legacyEvents,
       roleCode: role?.code ?? null,
-      sourceImageId: rowImages.get(rowNumber) ?? null,
+      sourceImageId: null,
       imageUrl: null,
     });
   }
 
+  const rowImages = imagesBySourceRow(
+    worksheet,
+    records.map((record) => record.row),
+  );
+  for (const record of records)
+    record.sourceImageId = rowImages.get(record.row) ?? null;
   return records;
 }
 
@@ -423,6 +460,20 @@ export async function extractWorkbook(
     });
   }
 
+  const usedMediaIds = new Set(
+    catalog.flatMap((record) =>
+      record.sourceImageId === null ? [] : [record.sourceImageId],
+    ),
+  );
+  const nonLogoMediaIds = new Set(
+    workbook.worksheets.flatMap((worksheet) =>
+      worksheet
+        .getImages()
+        .map((image) => Number(image.imageId))
+        .filter((imageId) => Number.isFinite(imageId) && imageId !== 0),
+    ),
+  );
+
   return {
     sourceFile: filePath,
     sourceSha256,
@@ -430,11 +481,11 @@ export async function extractWorkbook(
     catalog,
     documents,
     issues,
-    embeddedMediaCount: new Set(
-      catalog.flatMap((record) =>
-        record.sourceImageId === null ? [] : [record.sourceImageId],
-      ),
-    ).size,
+    embeddedMediaCount: usedMediaIds.size,
+    workbookMediaCount: workbook.model.media.length,
+    unmappedEmbeddedMediaCount: [...nonLogoMediaIds].filter(
+      (imageId) => !usedMediaIds.has(imageId),
+    ).length,
     catalogWithEmbeddedImage: catalog.filter((record) => record.sourceImageId !== null)
       .length,
   };
