@@ -9,6 +9,6 @@ export function proxy(request: NextRequest, event: NextFetchEvent) {
 
 export const config = {
   matcher: [
-    "/((?!api/auth|api/health|login|_next/static|_next/image|favicon.ico).*)",
+    "/((?!api/auth|api/health|login|_next/static|_next/image|favicon.ico|identidade/|catalog/items/).*)",
   ],
 };

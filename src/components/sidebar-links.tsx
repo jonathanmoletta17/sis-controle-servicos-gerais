@@ -3,27 +3,21 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Boxes,
   ClipboardCheck,
   FileWarning,
   Gauge,
-  PackageCheck,
-  ScrollText,
-  Settings2,
+  Package,
   Truck,
   Users,
 } from "lucide-react";
 
 const links = [
-  ["/", "Visão geral", Gauge],
-  ["/catalogo", "Catálogo", Boxes],
-  ["/obrigacoes", "Obrigações", ScrollText],
-  ["/competencias", "Competências", ClipboardCheck],
-  ["/recebimentos", "Recebimentos", Truck],
-  ["/estoque", "Estoque", PackageCheck],
-  ["/conformidade", "Conformidade", FileWarning],
-  ["/colaboradores", "Colaboradores", Users],
-  ["/configuracoes/decisoes", "Decisões", Settings2],
+  ["/", "Dashboard", Gauge],
+  ["/terceirizados", "Terceirizados", Users],
+  ["/materiais", "Materiais", Package],
+  ["/checklists", "Checklists", ClipboardCheck],
+  ["/entregas", "Entregas", Truck],
+  ["/pendencias", "Pendências", FileWarning],
 ] as const;
 
 export function SidebarLinks() {

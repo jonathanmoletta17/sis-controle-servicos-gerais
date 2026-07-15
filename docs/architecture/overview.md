@@ -8,7 +8,7 @@
 4. **Planejamento:** obrigação versionada e competência imutável.
 5. **Recebimento:** cabeçalho, linhas, aceite, rejeição, anexos e assinatura.
 6. **Estoque:** livro de movimentos; saldo sempre derivado.
-7. **Alocação:** EPI/uniforme distribuído a uma pessoa.
+7. **Entrega individual:** qualquer material distribuído a uma pessoa, com confirmação e comprovante opcional.
 8. **Conformidade:** requisitos por função e documentos com validade.
 9. **Importação:** proveniência, anomalias e decisões abertas.
 10. **Relatórios:** projeções somente a partir de fatos auditáveis.

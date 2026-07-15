@@ -15,7 +15,17 @@ const expectedHash = process.env.EXPECTED_SOURCE_SHA256;
 
 async function main() {
   await fs.access(sourcePath);
-  const extraction = await extractWorkbook(sourcePath);
+  const extraction = await extractWorkbook(
+    sourcePath,
+    validateOnly
+      ? undefined
+      : {
+          imageOutput: {
+            directory: path.resolve(process.cwd(), "public/catalog/items"),
+            publicUrlPrefix: "/catalog/items",
+          },
+        },
+  );
   if (expectedHash && extraction.sourceSha256 !== expectedHash) {
     throw new Error(
       `Hash da planilha divergente. Esperado ${expectedHash}; recebido ${extraction.sourceSha256}.`,
@@ -28,6 +38,10 @@ async function main() {
     sheets: extraction.sheetCount,
     catalogRecords: extraction.catalog.length,
     documentRequirements: extraction.documents.length,
+    catalogWithEmbeddedImage: extraction.catalogWithEmbeddedImage,
+    catalogWithoutEmbeddedImage:
+      extraction.catalog.length - extraction.catalogWithEmbeddedImage,
+    embeddedMediaUsed: extraction.embeddedMediaCount,
     issues: {
       error: extraction.issues.filter((issue) => issue.severity === "ERROR")
         .length,

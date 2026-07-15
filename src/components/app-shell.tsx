@@ -1,4 +1,5 @@
-import { Building2, CircleUserRound } from "lucide-react";
+import Image from "next/image";
+import { CircleUserRound } from "lucide-react";
 import type { Session } from "next-auth";
 import { SidebarLinks } from "@/components/sidebar-links";
 import { LogoutButton } from "@/components/logout-button";
@@ -14,17 +15,15 @@ export function AppShell({
     <div className="app-shell">
       <aside className="sidebar">
         <div className="sidebar-brand">
-          <div className="brand-mark small">
-            <Building2 className="size-5" />
-          </div>
+          <Image src="/identidade/brasao-rs.jpg" width={42} height={46} alt="Brasão do Rio Grande do Sul" priority />
           <div>
-            <strong>Serviços Gerais</strong>
-            <span>Casa Civil RS</span>
+            <strong>FISCCON</strong>
+            <span>Serviços Gerais<br />Casa Civil RS</span>
           </div>
         </div>
         <SidebarLinks />
         <div className="sidebar-user">
-          <CircleUserRound className="size-8 text-emerald-300" />
+          <CircleUserRound className="size-8" color="#16865d" />
           <div>
             <strong>{session.user.name}</strong>
             <span>{session.user.role}</span>

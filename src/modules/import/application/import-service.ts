@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient } from "@prisma/client";
 import { slug } from "@/modules/import/domain/normalization";
 import type { WorkbookExtraction } from "@/modules/import/domain/types";
 
-const PARSER_VERSION = "1.0.0";
+const PARSER_VERSION = "1.1.0";
 
 export async function persistWorkbookExtraction(
   db: PrismaClient,
@@ -121,6 +121,7 @@ export async function persistWorkbookExtraction(
           name: record.name,
           specification: record.specification,
           unitCode: record.unitCode,
+          publicImageUrl: record.imageUrl,
         },
         create: {
           code: `${slug(record.name).slice(0, 46)}-${record.fingerprint.slice(0, 8)}`,
@@ -130,6 +131,7 @@ export async function persistWorkbookExtraction(
           specification: record.specification,
           packaging: record.observation,
           unitCode: record.unitCode,
+          publicImageUrl: record.imageUrl,
           sourceSheet: record.sheet,
           sourceRow: record.row,
           sourceFingerprint: record.fingerprint,

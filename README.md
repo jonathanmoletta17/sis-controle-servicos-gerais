@@ -1,21 +1,19 @@
 # SIS Serviços Gerais
 
-Sistema institucional para controlar obrigações contratuais, competências, recebimentos, inspeção, estoque, uniformes/EPI e conformidade documental de Serviços Gerais da Casa Civil do Rio Grande do Sul.
+Sistema institucional para controlar os materiais de Serviços Gerais, o cadastro de terceirizados, os checklists por função e cada entrega individual na Casa Civil do Rio Grande do Sul.
 
-## Princípio do domínio
+## Fluxo principal
 
-O sistema não pergunta apenas se um item “já foi entregue”. Ele registra:
+`materiais da planilha → terceirizado e função → checklist → entrega → confirmação de recebimento`
 
-`obrigação vigente + competência + destino + devido + entregue + aceito + rejeitado + dispensado + pendente`
-
-O XLSX legado é importado com proveniência e anomalias. Valores como `Não`, `ok`, `Ainda temos`, parcialidades e datas textuais permanecem evidência; não são convertidos silenciosamente em fatos contratuais.
+O XLSX é importado com proveniência. A base atual possui 188 materiais; 102 têm foto vinculada na própria fonte e 86 aparecem com a indicação explícita “sem foto na planilha”. Nenhum terceirizado é inventado: a fonte contém formulários em branco e o cadastro real é feito pela fiscalização.
 
 ## Stack
 
 - Next.js 16, React 19 e TypeScript;
 - PostgreSQL e Prisma 6 com migrations;
 - Auth.js/NextAuth por credenciais e RBAC;
-- modelo de evidências privadas preparado para um storage institucional (a integração do provedor é um gate de implantação);
+- Vercel Blob privado em produção e armazenamento local privado em desenvolvimento;
 - Vitest e smoke de navegador real via Playwright CLI;
 - Docker Compose para desenvolvimento.
 
@@ -46,13 +44,15 @@ Valide sem persistir:
 npm run import:validate
 ```
 
-Importe catálogo, obrigações em revisão, perfis e requisitos:
+Importe catálogo, imagens embutidas, perfis e requisitos:
 
 ```bash
 npm run import:xlsx
 ```
 
 O hash esperado está em `.env.example`. Uma divergência bloqueia a importação até revisão explícita.
+
+Na importação persistente, as imagens vinculadas são extraídas para `public/catalog/items` e associadas ao respectivo material.
 
 ## Gates
 

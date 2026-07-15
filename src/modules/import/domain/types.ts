@@ -26,6 +26,8 @@ export type CatalogRecord = {
   reviewReasons: string[];
   legacyEvents: LegacyEvent[];
   roleCode: string | null;
+  sourceImageId: number | null;
+  imageUrl: string | null;
 };
 
 export type DocumentRequirementRecord = {
@@ -55,4 +57,6 @@ export type WorkbookExtraction = {
   catalog: CatalogRecord[];
   documents: DocumentRequirementRecord[];
   issues: ImportIssueRecord[];
+  embeddedMediaCount: number;
+  catalogWithEmbeddedImage: number;
 };

@@ -5,7 +5,6 @@ import {
   uploadWorkerDocument,
 } from "@/modules/workforce/application/actions";
 import { db } from "@/shared/infrastructure/db";
-import { signedQuantity } from "@/modules/stock/domain/balance";
 
 export const dynamic = "force-dynamic";
 export default async function WorkerPage({
@@ -30,38 +29,12 @@ export default async function WorkerPage({
     },
   });
   if (!worker) notFound();
-  const movements = await db.stockMovement.findMany({
-    where: { product: { class: { in: ["PPE", "UNIFORM"] } } },
-    include: { product: true, location: true },
-  });
-  const balanceMap = new Map<
-    string,
-    {
-      productId: string;
-      locationId: string;
-      label: string;
-      unit: string;
-      balance: number;
-    }
-  >();
-  for (const m of movements) {
-    const key = `${m.productId}:${m.locationId}`;
-    const row = balanceMap.get(key) ?? {
-      productId: m.productId,
-      locationId: m.locationId,
-      label: `${m.product.name} · ${m.location.name}`,
-      unit: m.unitCode,
-      balance: 0,
-    };
-    row.balance += signedQuantity(m.type, Number(m.quantity));
-    balanceMap.set(key, row);
-  }
-  const stock = [...balanceMap.values()].filter((r) => r.balance > 0);
+  const products = await db.product.findMany({ where: { active: true }, orderBy: { name: "asc" } });
   return (
     <>
       <header className="page-header">
         <div>
-          <p className="eyebrow">Prontuário operacional</p>
+          <p className="eyebrow">Prontuário do terceirizado</p>
           <h1>{worker.name}</h1>
           <p>
             {worker.roleProfile?.name ?? "Sem função"} ·{" "}
@@ -166,23 +139,14 @@ export default async function WorkerPage({
           </div>
         </article>
         <article className="card">
-          <div className="section-title">
-            <h2>Uniforme e EPI</h2>
-          </div>
-          {stock.length ? (
+          <div className="section-title"><h2>Registrar entrega</h2></div>
+          {products.length ? (
             <form action={allocateProduct} className="form-grid">
               <input type="hidden" name="workerId" value={worker.id} />
               <label className="field-label wide">
-                Item em estoque
-                <select className="select" name="stockKey" required>
-                  {stock.map((s) => (
-                    <option
-                      key={`${s.productId}:${s.locationId}`}
-                      value={`${s.productId}:${s.locationId}`}
-                    >
-                      {s.label} · saldo {s.balance} {s.unit}
-                    </option>
-                  ))}
+                Material
+                <select className="select" name="productId" required>
+                  {products.map((product) => <option key={product.id} value={product.id}>{product.name} · {product.unitCode}</option>)}
                 </select>
               </label>
               <label className="field-label">
@@ -196,17 +160,26 @@ export default async function WorkerPage({
                   required
                 />
               </label>
+              <label className="field-label">Data da entrega
+                <input className="field" name="deliveredAt" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} />
+              </label>
+              <label className="field-label">Recebimento confirmado
+                <select className="select" name="receiptConfirmed" defaultValue="yes"><option value="yes">Sim</option><option value="no">Pendente</option></select>
+              </label>
               <label className="field-label">
                 Observação
                 <input className="field" name="notes" />
               </label>
+              <label className="field-label wide">Foto ou comprovante da entrega (opcional)
+                <input className="field" name="proof" type="file" accept="image/jpeg,image/png" />
+              </label>
               <div className="wide">
-                <button className="button-primary">Registrar alocação</button>
+                <button className="button-primary">Registrar entrega</button>
               </div>
             </form>
           ) : (
             <div className="notice">
-              Nenhum uniforme/EPI aceito em estoque para alocação.
+              Nenhum material ativo no catálogo.
             </div>
           )}
           <div className="decision-list mt-4">
@@ -216,7 +189,7 @@ export default async function WorkerPage({
                 {a.unitCode}
                 <br />
                 <span className="muted text-xs">
-                  {a.allocatedAt.toLocaleString("pt-BR")}
+                  {a.allocatedAt.toLocaleDateString("pt-BR")} · {a.receiptConfirmedAt ? "recebimento confirmado" : "confirmação pendente"}
                 </span>
               </div>
             ))}

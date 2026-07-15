@@ -1,7 +1,8 @@
 import { Suspense } from "react";
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth";
-import { Building2, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 import { authOptions } from "@/shared/auth/options";
 import { LoginForm } from "@/components/login-form";
 
@@ -10,32 +11,20 @@ export default async function LoginPage() {
   if (session) redirect("/");
   return (
     <main className="login-shell">
-      <section className="login-brand">
-        <div className="brand-mark">
-          <Building2 className="size-7" />
-        </div>
-        <p className="eyebrow">Governo do Estado do Rio Grande do Sul</p>
-        <h1>Controle de Serviços Gerais</h1>
-        <p>
-          Fiscalização contratual, recebimentos, conformidade e rastreabilidade
-          em um único ambiente operacional.
-        </p>
-        <div className="trust-note">
-          <ShieldCheck className="size-5" />
-          <span>
-            Dados da planilha preservados com origem, linha e alertas de
-            interpretação.
-          </span>
-        </div>
-      </section>
-      <section className="login-panel glass-card">
-        <p className="eyebrow">Acesso restrito</p>
-        <h2>Bem-vindo</h2>
-        <p className="muted mb-8">Use suas credenciais para continuar.</p>
-        <Suspense>
-          <LoginForm />
-        </Suspense>
-      </section>
+      <div className="login-layout">
+        <section className="login-brand">
+          <Image src="/identidade/governo-rs-horizontal.svg" width={220} height={64} alt="Governo do Rio Grande do Sul" priority />
+          <p className="eyebrow" style={{ marginTop: 34 }}>Fiscalização de contratos continuados</p>
+          <h1>Controle de materiais e serviços gerais</h1>
+          <p>Cadastro de terceirizados, checklists e histórico individual de cada material entregue.</p>
+          <div className="trust-note"><ShieldCheck className="size-5" /><span>Acesso restrito à fiscalização da Casa Civil RS.</span></div>
+        </section>
+        <section className="login-panel">
+          <p className="eyebrow">FISCCON</p><h2>Bem-vindo</h2>
+          <p className="muted mb-8">Use suas credenciais para continuar.</p>
+          <Suspense><LoginForm /></Suspense>
+        </section>
+      </div>
     </main>
   );
 }

@@ -1,9 +1,8 @@
-import fs from "node:fs/promises";
-import path from "node:path";
 import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
 import { authOptions } from "@/shared/auth/options";
 import { db } from "@/shared/infrastructure/db";
+import { readPrivateFile } from "@/shared/infrastructure/file-storage";
 
 export async function GET(
   _request: Request,
@@ -19,19 +18,16 @@ export async function GET(
       { error: "Arquivo não encontrado" },
       { status: 404 },
     );
-  const base = path.resolve(process.cwd(), "data/private");
-  const target = path.resolve(base, file.storageKey);
-  if (!target.startsWith(`${base}${path.sep}`))
-    return NextResponse.json({ error: "Chave inválida" }, { status: 400 });
   try {
-    const bytes = await fs.readFile(target);
+    const stored = await readPrivateFile(file.storageKey, file.url);
+    if (!stored) throw new Error("Conteúdo indisponível");
     const safeName = file.originalName.replace(/[\r\n"\\]/g, "_");
-    return new Response(bytes, {
+    return new Response(stored.body, {
       headers: {
         "Content-Type": file.mimeType,
-        "Content-Length": String(bytes.length),
         "Content-Disposition": `attachment; filename="${safeName}"`,
         "Cache-Control": "private, no-store",
+        ...(stored.etag ? { ETag: stored.etag } : {}),
       },
     });
   } catch {

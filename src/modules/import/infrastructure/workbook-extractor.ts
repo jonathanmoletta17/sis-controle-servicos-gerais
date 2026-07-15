@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
+import path from "node:path";
 import ExcelJS, { type Cell, type Worksheet } from "exceljs";
 import {
   cleanText,
@@ -80,6 +81,36 @@ function isFooter(value: string): boolean {
   );
 }
 
+type ImageOutput = {
+  directory: string;
+  publicUrlPrefix: string;
+};
+
+type WorkbookImage = {
+  id: number;
+  buffer: Buffer;
+  extension: "png" | "jpg" | "gif";
+};
+
+function sniffImage(buffer: Buffer): WorkbookImage["extension"] | null {
+  if (buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return "png";
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "jpg";
+  if (buffer.subarray(0, 3).toString("ascii") === "GIF") return "gif";
+  return null;
+}
+
+function imagesBySourceRow(worksheet: Worksheet): Map<number, number> {
+  const images = new Map<number, number>();
+  for (const image of worksheet.getImages()) {
+    const imageId = Number(image.imageId);
+    // A imagem 0 é o logotipo institucional repetido no cabeçalho das planilhas.
+    if (!Number.isFinite(imageId) || imageId === 0) continue;
+    const sourceRow = image.range.tl.nativeRow + 1;
+    if (!images.has(sourceRow)) images.set(sourceRow, imageId);
+  }
+  return images;
+}
+
 function extractCatalogSheet(worksheet: Worksheet): CatalogRecord[] {
   const header = findHeader(
     worksheet,
@@ -116,6 +147,7 @@ function extractCatalogSheet(worksheet: Worksheet): CatalogRecord[] {
   });
   const specificationCol = otherDescriptionColumns[0] ?? null;
   const role = roleFromSheet(worksheet.name);
+  const rowImages = imagesBySourceRow(worksheet);
   const records: CatalogRecord[] = [];
 
   for (
@@ -180,6 +212,8 @@ function extractCatalogSheet(worksheet: Worksheet): CatalogRecord[] {
       reviewReasons: recurrence.reviewReasons,
       legacyEvents,
       roleCode: role?.code ?? null,
+      sourceImageId: rowImages.get(rowNumber) ?? null,
+      imageUrl: null,
     });
   }
 
@@ -289,6 +323,7 @@ function extractDocumentRequirements(
 
 export async function extractWorkbook(
   filePath: string,
+  options?: { imageOutput?: ImageOutput },
 ): Promise<WorkbookExtraction> {
   const bytes = await fs.readFile(filePath);
   const sourceSha256 = createHash("sha256").update(bytes).digest("hex");
@@ -298,6 +333,33 @@ export async function extractWorkbook(
   const catalog = workbook.worksheets
     .filter((worksheet) => fold(worksheet.name) !== "DOCUMENTOS")
     .flatMap(extractCatalogSheet);
+
+  if (options?.imageOutput) {
+    await fs.mkdir(options.imageOutput.directory, { recursive: true });
+    const media = new Map<number, WorkbookImage>();
+    for (const record of catalog) {
+      if (record.sourceImageId === null) continue;
+      let source = media.get(record.sourceImageId);
+      if (!source) {
+        const image = workbook.getImage(record.sourceImageId);
+        const buffer = image.buffer
+          ? Buffer.from(image.buffer)
+          : image.base64
+            ? Buffer.from(image.base64, "base64")
+            : image.filename
+              ? await fs.readFile(image.filename)
+              : null;
+        if (!buffer) continue;
+        const extension = sniffImage(buffer);
+        if (!extension) continue;
+        source = { id: record.sourceImageId, buffer, extension };
+        media.set(record.sourceImageId, source);
+      }
+      const fileName = `${record.fingerprint}.${source.extension}`;
+      await fs.writeFile(path.join(options.imageOutput.directory, fileName), source.buffer);
+      record.imageUrl = `${options.imageOutput.publicUrlPrefix.replace(/\/$/, "")}/${fileName}`;
+    }
+  }
   const documentSheet = workbook.worksheets.find(
     (worksheet) => fold(worksheet.name) === "DOCUMENTOS",
   );
@@ -368,5 +430,12 @@ export async function extractWorkbook(
     catalog,
     documents,
     issues,
+    embeddedMediaCount: new Set(
+      catalog.flatMap((record) =>
+        record.sourceImageId === null ? [] : [record.sourceImageId],
+      ),
+    ).size,
+    catalogWithEmbeddedImage: catalog.filter((record) => record.sourceImageId !== null)
+      .length,
   };
 }

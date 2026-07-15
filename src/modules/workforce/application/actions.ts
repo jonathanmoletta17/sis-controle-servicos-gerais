@@ -1,27 +1,35 @@
 "use server";
 
 import { createHash, randomUUID } from "node:crypto";
-import fs from "node:fs/promises";
 import path from "node:path";
 import { revalidatePath } from "next/cache";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/shared/infrastructure/db";
 import { requireRole } from "@/shared/auth/dal";
-import { stockBalance } from "@/modules/stock/domain/balance";
+import { protectCpf } from "@/shared/security/pii";
+import { storePrivateFile } from "@/shared/infrastructure/file-storage";
 
 export async function createWorker(formData: FormData) {
   const session = await requireRole(["ADMIN", "FISCAL", "OPERATOR"]);
   const input = z
     .object({
       name: z.string().trim().min(3).max(180),
+      cpf: z.string().trim().min(11).max(18),
       contractId: z.string().cuid(),
+      companyId: z.string().cuid(),
       roleProfileId: z.string().cuid(),
+      startsAt: z.string().date(),
+      notes: z.string().trim().max(1000).optional(),
     })
     .parse({
       name: formData.get("name"),
+      cpf: formData.get("cpf"),
       contractId: formData.get("contractId"),
+      companyId: formData.get("companyId"),
       roleProfileId: formData.get("roleProfileId"),
+      startsAt: formData.get("startsAt"),
+      notes: formData.get("notes") || undefined,
     });
   const role = await db.roleProfile.findFirstOrThrow({
     where: {
@@ -32,13 +40,20 @@ export async function createWorker(formData: FormData) {
       requirements: { where: { kind: { in: ["DOCUMENT", "TRAINING"] } } },
     },
   });
+  const cpf = protectCpf(input.cpf);
+  const company = await db.company.findUniqueOrThrow({ where: { id: input.companyId } });
   const worker = await db.$transaction(async (tx) => {
     const created = await tx.worker.create({
       data: {
         name: input.name,
+        cpfEncrypted: cpf.encrypted,
+        cpfHash: cpf.hash,
+        cpfLast4: cpf.last4,
         contractId: input.contractId,
+        companyId: company.id,
         roleProfileId: role.id,
-        startsAt: new Date(),
+        startsAt: new Date(`${input.startsAt}T12:00:00Z`),
+        notes: input.notes,
         documents: {
           create: role.requirements.map((req) => ({
             requirementId: req.id,
@@ -56,6 +71,8 @@ export async function createWorker(formData: FormData) {
         entityId: created.id,
         after: {
           name: created.name,
+          cpfLast4: created.cpfLast4,
+          companyId: company.id,
           role: role.code,
           documents: role.requirements.length,
         },
@@ -64,6 +81,7 @@ export async function createWorker(formData: FormData) {
     return created;
   });
   revalidatePath("/colaboradores");
+  revalidatePath("/terceirizados");
   revalidatePath("/conformidade");
   void worker.id;
 }
@@ -158,19 +176,18 @@ export async function uploadWorkerDocument(formData: FormData) {
     where: { id: ids.id, workerId: ids.workerId },
   });
   const storageKey = `worker-documents/${ids.workerId}/${randomUUID()}.${extension}`;
-  const diskPath = path.resolve(process.cwd(), "data/private", storageKey);
-  await fs.mkdir(path.dirname(diskPath), { recursive: true });
-  await fs.writeFile(diskPath, bytes, { flag: "wx" });
+  const stored = await storePrivateFile(storageKey, bytes, file.type);
   try {
     const object = await db.fileObject.create({
       data: {
         storageKey,
+        url: stored.url,
         mimeType: file.type,
         sizeBytes: file.size,
         sha256: createHash("sha256").update(bytes).digest("hex"),
         originalName: path.basename(file.name).slice(0, 240),
         createdById: session.user.id,
-        metadata: { storage: "local-private" },
+        metadata: { storage: stored.storage },
       },
     });
     await db.$transaction([
@@ -194,7 +211,6 @@ export async function uploadWorkerDocument(formData: FormData) {
       }),
     ]);
   } catch (error) {
-    await fs.unlink(diskPath).catch(() => undefined);
     throw error;
   }
   revalidatePath(`/colaboradores/${ids.workerId}`);
@@ -206,38 +222,45 @@ export async function allocateProduct(formData: FormData) {
   const raw = z
     .object({
       workerId: z.string().cuid(),
-      stockKey: z.string().regex(/^c[^:]+:c[^:]+$/),
+      productId: z.string().cuid(),
       quantity: z.coerce.number().positive().max(10000),
+      deliveredAt: z.string().date(),
+      receiptConfirmed: z.enum(["yes", "no"]).default("no"),
       notes: z.string().trim().max(1000).optional(),
     })
     .parse({
       workerId: formData.get("workerId"),
-      stockKey: formData.get("stockKey"),
+      productId: formData.get("productId"),
       quantity: formData.get("quantity"),
+      deliveredAt: formData.get("deliveredAt"),
+      receiptConfirmed: formData.get("receiptConfirmed") || "no",
       notes: formData.get("notes") || undefined,
     });
-  const [productId, locationId] = raw.stockKey.split(":");
-  const input = { ...raw, productId, locationId };
-  const [worker, product, movements] = await Promise.all([
+  const input = raw;
+  const proof = formData.get("proof");
+  let proofObjectId: string | null = null;
+  if (proof instanceof File && proof.size > 0) {
+    if (!acceptedFiles.has(proof.type) || proof.type === "application/pdf")
+      throw new Error("A foto da entrega deve ser JPG ou PNG.");
+    const max = Number(process.env.UPLOAD_MAX_BYTES ?? 10 * 1024 * 1024);
+    if (proof.size > max) throw new Error("Foto da entrega excede o limite permitido.");
+    const bytes = Buffer.from(await proof.arrayBuffer());
+    if (!hasExpectedSignature(bytes, proof.type)) throw new Error("Arquivo de foto inválido.");
+    const extension = acceptedFiles.get(proof.type)!;
+    const storageKey = `delivery-proofs/${input.workerId}/${randomUUID()}.${extension}`;
+    const stored = await storePrivateFile(storageKey, bytes, proof.type);
+    const object = await db.fileObject.create({ data: {
+      storageKey, url: stored.url, mimeType: proof.type, sizeBytes: proof.size,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+      originalName: path.basename(proof.name).slice(0, 240), createdById: session.user.id,
+      metadata: { storage: stored.storage, kind: "delivery-proof" },
+    }});
+    proofObjectId = object.id;
+  }
+  const [worker, product] = await Promise.all([
     db.worker.findUniqueOrThrow({ where: { id: input.workerId } }),
     db.product.findUniqueOrThrow({ where: { id: input.productId } }),
-    db.stockMovement.findMany({
-      where: { productId: input.productId, locationId: input.locationId },
-    }),
   ]);
-  const balance = stockBalance(
-    movements.map((movement) => ({
-      type: movement.type,
-      quantity: Number(movement.quantity),
-    })),
-  );
-  if (product.class !== "PPE" && product.class !== "UNIFORM") {
-    throw new Error(
-      "Somente uniforme ou EPI pode ser alocado individualmente.",
-    );
-  }
-  if (input.quantity > balance)
-    throw new Error(`Saldo insuficiente: ${balance} ${product.unitCode}.`);
   await db.$transaction(async (tx) => {
     await tx.individualAllocation.create({
       data: {
@@ -245,37 +268,28 @@ export async function allocateProduct(formData: FormData) {
         productId: product.id,
         quantity: new Prisma.Decimal(input.quantity),
         unitCode: product.unitCode,
-        allocatedAt: new Date(),
+        allocatedAt: new Date(`${input.deliveredAt}T12:00:00Z`),
+        receiptConfirmedAt: input.receiptConfirmed === "yes" ? new Date() : null,
+        proofFileId: proofObjectId,
         notes: input.notes,
-      },
-    });
-    await tx.stockMovement.create({
-      data: {
-        productId: product.id,
-        locationId: input.locationId,
-        type: "ALLOCATION",
-        quantity: new Prisma.Decimal(input.quantity),
-        unitCode: product.unitCode,
-        occurredAt: new Date(),
-        reason: `Alocação para ${worker.name}`,
-        createdById: session.user.id,
       },
     });
     await tx.auditLog.create({
       data: {
         actorId: session.user.id,
-        action: "ALLOCATE",
+        action: "DELIVER_TO_WORKER",
         entityType: "Worker",
         entityId: worker.id,
         reason: input.notes,
         after: {
           productId: product.id,
           quantity: input.quantity,
-          locationId: input.locationId,
+          receiptConfirmed: input.receiptConfirmed,
         },
       },
     });
   });
   revalidatePath(`/colaboradores/${worker.id}`);
-  revalidatePath("/estoque");
+  revalidatePath(`/terceirizados/${worker.id}`);
+  revalidatePath("/entregas");
 }
