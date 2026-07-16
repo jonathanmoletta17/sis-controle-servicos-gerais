@@ -3,7 +3,7 @@ import { db } from "@/shared/infrastructure/db";
 import { decideDomain } from "@/modules/governance/application/actions";
 
 export default async function DecisionsPage() {
-  const session = await requireRole(["ADMIN", "FISCAL"]);
+  await requireRole(["ADMIN", "FISCAL"]);
   const decisions = await db.domainDecision.findMany({
     orderBy: [{ state: "asc" }, { createdAt: "asc" }],
   });

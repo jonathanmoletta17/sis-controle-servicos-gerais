@@ -22,14 +22,7 @@ export function AppShell({
     <div className="app-shell">
       <aside className="sidebar">
         <div className="sidebar-brand">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/brasao-rs.jpg"
-            alt="Brasão do Estado do Rio Grande do Sul"
-            width={42}
-            height={46}
-            priority
-          />
+          <Image src="/brasao-rs.jpg" width={42} height={46} alt="Brasão do Estado do Rio Grande do Sul" priority />
           <div>
             <strong>Serviços Gerais</strong>
             <span>
@@ -38,12 +31,12 @@ export function AppShell({
             </span>
           </div>
         </div>
-        <SidebarLinks role={session.user.role as any} />
+        <SidebarLinks role={session.user.role} />
         <div className="sidebar-user">
           <CircleUserRound className="size-8" color="#16865d" />
           <div>
             <strong>{session.user.name}</strong>
-            <span>{ROLE_LABEL[(session.user as any).role] || (session.user as any).role}</span>
+            <span>{ROLE_LABEL[session.user.role] || session.user.role}</span>
           </div>
           <LogoutButton />
         </div>

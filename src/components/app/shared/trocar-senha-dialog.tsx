@@ -43,8 +43,9 @@ export function TrocarSenhaDialog({ open, onClose }: { open: boolean; onClose: (
       if (result.error) throw new Error(result.error)
       toast({ title: result.success || 'Senha alterada com sucesso' })
       fechar()
-    } catch (e: any) {
-      toast({ title: 'Erro', description: e.message, variant: 'destructive' })
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Erro inesperado'
+      toast({ title: 'Erro', description: message, variant: 'destructive' })
     } finally {
       setSaving(false)
     }

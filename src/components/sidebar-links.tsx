@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { UserRole } from "@/shared/types/enums";
+import type { UserRole } from "@prisma/client";
 import {
   ClipboardCheck,
   FileWarning,

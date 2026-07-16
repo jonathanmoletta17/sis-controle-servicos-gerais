@@ -1,5 +1,5 @@
 // Permissões do sistema de Serviços Gerais (roles: ADMIN, FISCAL, OPERATOR, READER)
-import type { UserRole } from "@/shared/types/enums";
+import type { UserRole } from "@prisma/client";
 
 export function canWrite(role?: string | null): boolean {
   return role === "ADMIN" || role === "FISCAL" || role === "OPERATOR";
