@@ -34,13 +34,21 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
     </form>
     <div className="decision-list">{logs.length ? logs.map((log) => <details className="card audit-entry" key={log.id}><summary><span><span className={`badge ${actionClass(log.action)}`}>{log.action}</span><strong>{log.entityType}</strong><span className="muted text-xs">{log.entityId ? ` · ${log.entityId}` : ""}</span></span><span className="muted text-xs">{log.createdAt.toLocaleString("pt-BR")} · {log.actor?.name ?? "sistema"}</span></summary><div className="audit-detail">
       {log.reason && <p><strong>Motivo:</strong> {log.reason}</p>}
-      <div><h3>Antes</h3><pre>{formatJson(log.before)}</pre></div><div><h3>Depois</h3><pre>{formatJson(log.after)}</pre></div>
+      <div><h3>Antes</h3><pre>{formatJson(log.before as any)}</pre></div><div><h3>Depois</h3><pre>{formatJson(log.after as any)}</pre></div>
     </div></details>) : <div className="empty card">Nenhum evento corresponde aos filtros.</div>}</div>
   </>;
 }
 
-function formatJson(value: Prisma.JsonValue | null) {
-  return value == null ? "—" : JSON.stringify(value, null, 2);
+function formatJson(value: any) {
+  if (value == null) return "—";
+  if (typeof value === "string") {
+    try {
+      return JSON.stringify(JSON.parse(value), null, 2);
+    } catch {
+      return value;
+    }
+  }
+  return JSON.stringify(value, null, 2);
 }
 
 function actionClass(action: string) {
