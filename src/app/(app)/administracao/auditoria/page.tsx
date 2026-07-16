@@ -40,15 +40,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
 }
 
 function formatJson(value: Prisma.JsonValue | null) {
-  if (value == null) return "—";
-  if (typeof value === "string") {
-    try {
-      return JSON.stringify(JSON.parse(value), null, 2);
-    } catch {
-      return value;
-    }
-  }
-  return JSON.stringify(value, null, 2);
+  return value == null ? "—" : JSON.stringify(value, null, 2);
 }
 
 function actionClass(action: string) {

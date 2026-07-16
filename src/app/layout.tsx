@@ -13,22 +13,11 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Serviços Gerais | Casa Civil RS · Contrato 004/2026",
-  description:
-    "Sistema institucional para controle de materiais, terceirizados, checklists e entregas de Serviços Gerais no Contrato 004/2026 do Estado do RS.",
-  keywords: [
-    "Serviços Gerais",
-    "CAROLDO",
-    "Contrato 004/2026",
-    "Casa Civil",
-    "Estado do RS",
-    "Terceirizados",
-    "EPI",
-    "Materiais Consumíveis",
-  ],
-  icons: {
-    icon: "/brasao-rs.jpg",
+  title: {
+    default: "Serviços Gerais | Casa Civil RS",
+    template: "%s | Serviços Gerais",
   },
+  description: "Controle operacional e fiscalização de serviços gerais.",
 };
 
 export default function RootLayout({
@@ -39,12 +28,9 @@ export default function RootLayout({
   return (
     <html
       lang="pt-BR"
-      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-background text-foreground flex flex-col">
-        {children}
-      </body>
+      <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
 }
