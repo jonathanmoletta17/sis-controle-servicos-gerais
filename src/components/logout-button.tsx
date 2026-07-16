@@ -10,10 +10,7 @@ export function LogoutButton() {
   }
 
   return (
-    <button
-      className="nav-action"
-      onClick={logout}
-    >
+    <button className="nav-action" onClick={logout}>
       <LogOut className="size-4" />
       Sair
     </button>

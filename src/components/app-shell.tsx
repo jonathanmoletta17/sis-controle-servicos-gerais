@@ -4,6 +4,13 @@ import type { Session } from "next-auth";
 import { SidebarLinks } from "@/components/sidebar-links";
 import { LogoutButton } from "@/components/logout-button";
 
+const ROLE_LABEL: Record<string, string> = {
+  ADMIN: "Administrador",
+  FISCAL: "Fiscal",
+  OPERATOR: "Operador",
+  READER: "Leitura",
+};
+
 export function AppShell({
   session,
   children,
@@ -15,10 +22,13 @@ export function AppShell({
     <div className="app-shell">
       <aside className="sidebar">
         <div className="sidebar-brand">
-          <Image src="/identidade/brasao-rs.jpg" width={42} height={46} alt="Brasão do Rio Grande do Sul" priority />
+          <Image src="/brasao-rs.jpg" width={42} height={46} alt="Brasão do Estado do Rio Grande do Sul" priority />
           <div>
-            <strong>FISCCON</strong>
-            <span>Serviços Gerais<br />Casa Civil RS</span>
+            <strong>Serviços Gerais</strong>
+            <span>
+              Casa Civil RS<br />
+              Contrato 004/2026
+            </span>
           </div>
         </div>
         <SidebarLinks role={session.user.role} />
@@ -26,7 +36,7 @@ export function AppShell({
           <CircleUserRound className="size-8" color="#16865d" />
           <div>
             <strong>{session.user.name}</strong>
-            <span>{session.user.role}</span>
+            <span>{ROLE_LABEL[session.user.role] || session.user.role}</span>
           </div>
           <LogoutButton />
         </div>
